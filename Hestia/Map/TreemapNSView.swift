@@ -1,0 +1,343 @@
+// AppKit treemap. SwiftUI is weak at click-accurate nested rectangles, so this
+// view draws tiles itself.
+// Swift note: `NSView` is the AppKit building block. `isFlipped = true` puts
+// (0,0) at the top-left, same as SwiftUI.
+
+import AppKit
+
+final class TreemapNSView: NSView {
+    struct Tile {
+        var node: FileNode
+        var frame: CGRect
+        var expanded: Bool
+        var header: CGRect
+        var minus: CGRect
+        var nest: CGRect
+        var children: [Tile]
+    }
+
+    var tiles: [Tile] = [] {
+        didSet { needsDisplay = true }
+    }
+    var sourceNodes: [FileNode] = []
+    var nested: Set<URL> = []
+    var parentURL: URL = HestiaURLs.volumes
+    var childrenOf: (URL) -> [FileNode] = { _ in [] }
+    var selectedURL: URL?
+    var onSelect: ((FileNode) -> Void)?
+    var onNest: ((FileNode) -> Void)?
+    var onEnter: ((FileNode) -> Void)?
+    var onCollapse: ((URL) -> Void)?
+
+    override func layout() {
+        super.layout()
+        relayout()
+    }
+
+    func relayout() {
+        tiles = TreemapLayout.build(
+            nodes: sourceNodes,
+            in: bounds,
+            nested: nested,
+            parentURL: parentURL,
+            childrenOf: childrenOf
+        )
+    }
+
+    private var clickWork: DispatchWorkItem?
+    private var hoverURL: URL?
+
+    override var isFlipped: Bool { true }
+    override var isOpaque: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = backgroundColor.cgColor
+    }
+
+    override var wantsUpdateLayer: Bool { false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        backgroundColor.setFill()
+        dirtyRect.fill()
+        for tile in tiles {
+            drawTile(tile, depth: 0)
+        }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let url = hitTile(at: point, in: tiles)?.node.url
+        if url != hoverURL {
+            hoverURL = url
+            needsDisplay = true
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(
+            NSTrackingArea(
+                rect: bounds,
+                options: [.activeInKeyWindow, .mouseMoved, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            )
+        )
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let hit = hitDetail(at: point, in: tiles) else { return }
+
+        if hit.inMinus {
+            clickWork?.cancel()
+            onCollapse?(hit.tile.node.url)
+            return
+        }
+
+        if event.clickCount >= 2 {
+            clickWork?.cancel()
+            clickWork = nil
+            if hit.tile.expanded, hit.inHeader {
+                onEnter?(hit.tile.node)
+            } else if hit.tile.node.isDirectory {
+                onNest?(hit.tile.node)
+            }
+            return
+        }
+
+        clickWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.onSelect?(hit.tile.node)
+            if hit.tile.node.isDirectory, !hit.tile.expanded {
+                self.onNest?(hit.tile.node)
+            }
+        }
+        clickWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .pointingHand)
+    }
+
+    // MARK: - Hit testing
+
+    private struct Hit {
+        var tile: Tile
+        var inHeader: Bool
+        var inMinus: Bool
+    }
+
+    private func hitDetail(at point: CGPoint, in tiles: [Tile]) -> Hit? {
+        for tile in tiles.reversed() {
+            if tile.expanded {
+                if tile.minus.contains(point) {
+                    return Hit(tile: tile, inHeader: true, inMinus: true)
+                }
+                if let child = hitDetail(at: point, in: tile.children) {
+                    return child
+                }
+                if tile.header.contains(point) {
+                    return Hit(tile: tile, inHeader: true, inMinus: false)
+                }
+                if tile.frame.contains(point) {
+                    return Hit(tile: tile, inHeader: true, inMinus: false)
+                }
+            } else if tile.frame.contains(point) {
+                return Hit(tile: tile, inHeader: false, inMinus: false)
+            }
+        }
+        return nil
+    }
+
+    private func hitTile(at point: CGPoint, in tiles: [Tile]) -> Tile? {
+        hitDetail(at: point, in: tiles)?.tile
+    }
+
+    // MARK: - Drawing
+
+    private var isDark: Bool {
+        effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    private var backgroundColor: NSColor {
+        NSColor.hearthHex(isDark ? 0x161310 : 0xF3EDE3)
+    }
+
+    private func drawTile(_ tile: Tile, depth: Int) {
+        let dark = isDark
+        let fill = fillColor(for: tile.node, dark: dark)
+        let text = textColor(for: tile.node, dark: dark)
+        let path = NSBezierPath(roundedRect: tile.frame, xRadius: 3, yRadius: 3)
+        fill.setFill()
+        path.fill()
+
+        let selected = selectedURL == tile.node.url || hoverURL == tile.node.url
+        if selected {
+            NSColor.hearthHex(dark ? 0xE07A48 : 0xC45C32).setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        }
+
+        if tile.expanded {
+            drawHeader(tile, text: text, dark: dark)
+            for child in tile.children {
+                drawTile(child, depth: depth + 1)
+            }
+        } else {
+            drawLabel(tile.node, in: tile.frame, text: text, dark: dark)
+        }
+    }
+
+    private func drawHeader(_ tile: Tile, text: NSColor, dark: Bool) {
+        let minus = tile.minus
+        text.withAlphaComponent(0.12).setFill()
+        NSBezierPath(roundedRect: minus, xRadius: 2, yRadius: 2).fill()
+        text.setStroke()
+        let minusPath = NSBezierPath()
+        minusPath.lineWidth = 1.4
+        minusPath.move(to: CGPoint(x: minus.midX - 4, y: minus.midY))
+        minusPath.line(to: CGPoint(x: minus.midX + 4, y: minus.midY))
+        minusPath.stroke()
+
+        let nameRect = CGRect(
+            x: minus.maxX + 6,
+            y: tile.header.minY,
+            width: max(0, tile.header.maxX - 70 - minus.maxX),
+            height: tile.header.height
+        )
+        drawString(tile.node.name, in: nameRect, color: text, size: 12, serif: true, icon: tile.node)
+        let sizeRect = CGRect(x: tile.header.maxX - 64, y: tile.header.minY, width: 58, height: tile.header.height)
+        drawString(ByteSize.format(tile.node.size), in: sizeRect, color: text, size: 11, serif: false, icon: nil, align: .right)
+    }
+
+    private func drawLabel(_ node: FileNode, in frame: CGRect, text: NSColor, dark: Bool) {
+        let pad: CGFloat = 8
+        let nameRect = CGRect(x: frame.minX + pad, y: frame.minY + 6, width: frame.width - pad * 2, height: 18)
+        drawString(node.name, in: nameRect, color: text, size: frame.height < 64 ? 11 : 13, serif: true, icon: node)
+        let sizeRect = CGRect(x: frame.minX + pad, y: frame.maxY - 22, width: frame.width - pad * 2, height: 16)
+        drawString(ByteSize.format(node.size), in: sizeRect, color: text, size: 12, serif: false, icon: nil)
+    }
+
+    private func drawString(
+        _ string: String,
+        in rect: CGRect,
+        color: NSColor,
+        size: CGFloat,
+        serif: Bool,
+        icon: FileNode?,
+        align: NSTextAlignment = .left
+    ) {
+        guard rect.width > 8, rect.height > 8 else { return }
+        var x = rect.minX
+        if let icon {
+            let glyph = NodeKindStyle.isFile(icon) ? ShrineIcon.file : ShrineIcon.folder
+            let image = glyph.image(size: 13, color: color)
+            let iconRect = CGRect(x: x, y: rect.midY - 6.5, width: 13, height: 13)
+            image.draw(in: iconRect)
+            x += 18
+        }
+        let textRect = CGRect(x: x, y: rect.minY, width: max(0, rect.maxX - x), height: rect.height)
+        let font: NSFont = serif
+            ? NSFont(name: "New York", size: size)
+                ?? NSFont(name: ".NewYork-Regular", size: size)
+                ?? NSFont.systemFont(ofSize: size)
+            : NSFont.systemFont(ofSize: size)
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byTruncatingTail
+        para.alignment = align
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: color,
+            .paragraphStyle: para,
+        ]
+        let ns = string as NSString
+        var drawRect = textRect
+        let bound = ns.boundingRect(with: textRect.size, options: [.usesLineFragmentOrigin], attributes: attrs)
+        drawRect.origin.y += max(0, (textRect.height - bound.height) / 2)
+        ns.draw(with: drawRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+    }
+
+    private func fillColor(for node: FileNode, dark: Bool) -> NSColor {
+        if isSystem(node) {
+            return NSColor.hearthHex(dark ? 0x4A5554 : 0x8B9897)
+        }
+        return NSColor.hearthHex(dark ? 0x3A342C : 0xCFC6B8)
+    }
+
+    private func textColor(for node: FileNode, dark: Bool) -> NSColor {
+        if isSystem(node) {
+            return NSColor.hearthHex(dark ? 0x161310 : 0xF3EDE3)
+        }
+        return NSColor.hearthHex(dark ? 0xE7DCCE : 0x2C261E)
+    }
+
+    private func isSystem(_ node: FileNode) -> Bool {
+        let name = node.name
+        return name == "System" || name == "private" || name == "usr" || name == "bin"
+            || name == "sbin" || name == "cores" || node.url.path == "/System"
+    }
+}
+
+enum TreemapLayout {
+    static let headerHeight: CGFloat = 28
+
+    static func build(
+        nodes: [FileNode],
+        in bounds: CGRect,
+        nested: Set<URL>,
+        parentURL: URL,
+        childrenOf: (URL) -> [FileNode]
+    ) -> [TreemapNSView.Tile] {
+        guard !nodes.isEmpty, bounds.width > 2, bounds.height > 2 else { return [] }
+        let sorted = nodes.sorted { $0.size > $1.size }
+        let packed = TreemapPacker.pack(sizes: sorted.map(\.size), in: bounds)
+        let visible: [FileNode]
+        if packed.rolledCount > 0, packed.tiles.count >= 1 {
+            let headCount = packed.tiles.count - 1
+            let head = Array(sorted.prefix(headCount))
+            let tail = Array(sorted.dropFirst(headCount))
+            visible = head + [FileNode.rollup(named: "other", parent: parentURL, nodes: tail)]
+        } else {
+            visible = sorted
+        }
+        return zip(visible, packed.tiles).map { node, packedTile in
+            makeTile(node: node, frame: packedTile.frame, nested: nested, childrenOf: childrenOf)
+        }
+    }
+
+    private static func makeTile(
+        node: FileNode,
+        frame: CGRect,
+        nested: Set<URL>,
+        childrenOf: (URL) -> [FileNode]
+    ) -> TreemapNSView.Tile {
+        let innerKids = node.isRollup ? node.children : childrenOf(node.url)
+        let open = nested.contains(node.url) && node.isDirectory
+        if open {
+            let header = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(headerHeight, frame.height))
+            let minus = CGRect(x: frame.minX + 7, y: frame.minY + 5, width: 18, height: 18)
+            let nest = CGRect(
+                x: frame.minX + 3,
+                y: header.maxY,
+                width: max(0, frame.width - 6),
+                height: max(0, frame.maxY - header.maxY - 3)
+            )
+            let childTiles = innerKids.isEmpty
+                ? []
+                : build(nodes: innerKids, in: nest, nested: nested, parentURL: node.url, childrenOf: childrenOf)
+            return TreemapNSView.Tile(
+                node: node, frame: frame, expanded: true,
+                header: header, minus: minus, nest: nest, children: childTiles
+            )
+        }
+        return TreemapNSView.Tile(
+            node: node, frame: frame, expanded: false,
+            header: .zero, minus: .zero, nest: .zero, children: []
+        )
+    }
+}

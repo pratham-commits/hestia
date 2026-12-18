@@ -1,0 +1,86 @@
+// First-run Full Disk Access screen. We do not start a "complete" scan
+// behind a denial. The user may continue with a partial scan; the banner stays.
+// Swift note: a SwiftUI `View` is a description of UI, not a live window object.
+
+import SwiftUI
+
+struct FullDiskAccessGate: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        VStack(alignment: .leading, spacing: 16) {
+            ShrineImage(icon: .mark, size: 48, color: Hearth.ember(dark: dark))
+            Text("Full Disk Access")
+                .font(Hearth.title(28, display: true))
+                .foregroundStyle(Hearth.text(dark: dark))
+            Text("Hestia needs Full Disk Access to measure the disk and find leftovers.")
+                .font(Hearth.ui(14))
+                .foregroundStyle(Hearth.text(dark: dark))
+            Text("Without it we cannot see Mail, Messages, other apps’ containers, or much of Library. We will not show a map that looks complete.")
+                .font(Hearth.ui(14))
+                .foregroundStyle(Hearth.text(dark: dark))
+                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 6) {
+                step(1, "Click Open System Settings", dark: dark)
+                step(2, "Privacy & Security → Full Disk Access", dark: dark)
+                step(3, "Turn on Hestia", dark: dark)
+                step(4, "Return here", dark: dark)
+            }
+            .padding(.vertical, 8)
+            HStack(spacing: 12) {
+                Button("Open System Settings") {
+                    FullDiskAccess.openSystemSettings()
+                }
+                .buttonStyle(EmberButtonStyle())
+                Button("Continue with a partial scan") {
+                    state.continuePartialScan()
+                }
+                .buttonStyle(.plain)
+                .font(Hearth.ui(13))
+                .foregroundStyle(Hearth.text(dark: dark))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Hearth.hair(dark: dark), lineWidth: 1)
+                )
+            }
+            Text("Partial scan keeps a banner on every section until Full Disk Access is granted and a rescan finishes. Skipped folders are listed as unreadable.")
+                .font(Hearth.ui(12))
+                .foregroundStyle(Hearth.muted(dark: dark))
+                .padding(.top, 8)
+            Spacer()
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Hearth.windowBackground(dark: dark))
+    }
+
+    private func step(_ n: Int, _ text: String, dark: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(n).")
+                .font(Hearth.ui(13))
+                .foregroundStyle(Hearth.muted(dark: dark))
+            Text(text)
+                .font(Hearth.ui(13))
+                .foregroundStyle(Hearth.text(dark: dark))
+        }
+    }
+}
+
+struct EmberButtonStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+
+    func makeBody(configuration: Configuration) -> some View {
+        let dark = scheme == .dark
+        configuration.label
+            .font(Hearth.ui(13))
+            .foregroundStyle(Hearth.windowBackground(dark: dark))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Hearth.ember(dark: dark).opacity(configuration.isPressed ? 0.85 : 1))
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}

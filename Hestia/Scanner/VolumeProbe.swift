@@ -1,0 +1,73 @@
+// List mounted disks. Fast. Does not walk files.
+// Swift note: `FileManager` is how Swift talks to the disk. We ask it for volumes,
+// then read each volume's name, capacity, and whether it is internal.
+
+import Foundation
+
+struct VolumeDraft: Sendable, Hashable {
+    var url: URL
+    var name: String
+    var capacity: Int64
+    var available: Int64
+    var used: Int64 { max(0, capacity - available) }
+    var isInternal: Bool
+    var fileSystem: String
+}
+
+enum VolumeProbe {
+    static func list() -> [VolumeDraft] {
+        let keys: [URLResourceKey] = [
+            .volumeNameKey,
+            .volumeLocalizedNameKey,
+            .volumeTotalCapacityKey,
+            .volumeAvailableCapacityKey,
+            .volumeAvailableCapacityForImportantUsageKey,
+            .volumeIsInternalKey,
+            .volumeIsEjectableKey,
+            .volumeIsBrowsableKey,
+            .volumeUUIDStringKey,
+            .volumeLocalizedFormatDescriptionKey,
+        ]
+        guard let urls = FileManager.default.mountedVolumeURLs(
+            includingResourceValuesForKeys: keys,
+            options: [.skipHiddenVolumes]
+        ) else { return [] }
+
+        var seen: Set<String> = []
+        var out: [VolumeDraft] = []
+        for url in urls {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            if values.volumeIsBrowsable == false { continue }
+            let uuid = values.volumeUUIDString ?? url.path
+            if seen.contains(uuid) { continue }
+            seen.insert(uuid)
+
+            // `/System/Volumes/Data` is the same disk as `/` on modern macOS.
+            if url.path.hasPrefix("/System/Volumes/") { continue }
+
+            let capacity = Int64(values.volumeTotalCapacity ?? 0)
+            let available: Int64
+            if let important = values.volumeAvailableCapacityForImportantUsage {
+                available = important
+            } else {
+                available = Int64(values.volumeAvailableCapacity ?? 0)
+            }
+            let name = values.volumeLocalizedName ?? values.volumeName ?? url.lastPathComponent
+            out.append(
+                VolumeDraft(
+                    url: url,
+                    name: name,
+                    capacity: capacity,
+                    available: available,
+                    isInternal: values.volumeIsInternal ?? (url.path == "/"),
+                    fileSystem: values.volumeLocalizedFormatDescription ?? "APFS"
+                )
+            )
+        }
+        // Internal disks first, then by name.
+        return out.sorted { a, b in
+            if a.isInternal != b.isInternal { return a.isInternal }
+            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        }
+    }
+}

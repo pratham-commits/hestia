@@ -1,0 +1,173 @@
+// Storage job: Map | List, back, crumbs, and the incomplete-scan banner.
+// Swift note: `@EnvironmentObject` is shared AppState injected at the window root.
+
+import SwiftUI
+
+struct StorageMapPane: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        let node = state.currentNode
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Storage")
+                .font(Hearth.ui(11))
+                .tracking(0.8)
+                .textCase(.uppercase)
+                .foregroundStyle(Hearth.muted(dark: dark))
+                .padding(.bottom, 4)
+
+            crumbRow(dark: dark)
+
+            HStack(alignment: .firstTextBaseline) {
+                Text(node?.name ?? "Storage")
+                    .font(Hearth.title(28, display: true))
+                    .foregroundStyle(Hearth.text(dark: dark))
+                Spacer()
+                viewToggle(dark: dark)
+                Text(totalCopy(node))
+                    .font(Hearth.ui(13))
+                    .monospacedDigit()
+                    .foregroundStyle(Hearth.muted(dark: dark))
+            }
+            .padding(.bottom, 8)
+
+            if state.isPartial {
+                partialBanner(dark: dark)
+            } else if state.scanPhase == .complete, node?.kind == .volume {
+                completeCopy(node)
+                    .font(Hearth.ui(13))
+                    .foregroundStyle(Hearth.muted(dark: dark))
+                    .padding(.bottom, 12)
+            }
+
+            if state.scanPhase == .scanning {
+                Text("Scanning…")
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.muted(dark: dark))
+                    .padding(.bottom, 8)
+            }
+
+            Group {
+                if state.viewMode == .map {
+                    TreemapView(
+                        nodes: state.children(of: state.currentURL),
+                        nested: state.nested,
+                        selected: state.selectedURL,
+                        parentURL: state.currentURL,
+                        childrenOf: { state.children(of: $0) },
+                        onSelect: { state.selectedURL = $0.url },
+                        onNest: { state.nest($0) },
+                        onEnter: { state.enter($0) },
+                        onCollapse: { state.collapse($0) }
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    InspectBar(
+                        node: state.selectedURL.flatMap { state.nodes[$0] },
+                        dark: dark
+                    )
+                    MapLegendView(dark: dark)
+                } else {
+                    StorageListView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .padding(28)
+        .background(Hearth.windowBackground(dark: dark))
+    }
+
+    private func crumbRow(dark: Bool) -> some View {
+        let crumbs = state.crumbs()
+        let canGoBack = state.parentURL(state.currentURL) != nil
+        return HStack(spacing: 10) {
+            if canGoBack {
+                Button("Back") { state.goBack() }
+                    .buttonStyle(.plain)
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.ember(dark: dark))
+            }
+            HStack(spacing: 6) {
+                ForEach(Array(crumbs.enumerated()), id: \.offset) { i, crumb in
+                    if i > 0 {
+                        Text("›")
+                            .foregroundStyle(Hearth.muted(dark: dark))
+                    }
+                    let last = i == crumbs.count - 1
+                    if last {
+                        Text(crumb.name)
+                            .foregroundStyle(Hearth.text(dark: dark))
+                    } else {
+                        Button(crumb.name) { state.enter(crumb.url) }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(Hearth.ember(dark: dark))
+                    }
+                }
+            }
+            .font(Hearth.ui(12))
+            Spacer()
+        }
+        .padding(.bottom, 8)
+    }
+
+    private func viewToggle(dark: Bool) -> some View {
+        HStack(spacing: 0) {
+            toggleButton("Map", mode: .map, dark: dark)
+            toggleButton("List", mode: .list, dark: dark)
+        }
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(Hearth.hair(dark: dark), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .padding(.trailing, 10)
+    }
+
+    private func toggleButton(_ title: String, mode: StorageViewMode, dark: Bool) -> some View {
+        Button(title) { state.setView(mode) }
+            .buttonStyle(.plain)
+            .font(Hearth.ui(11))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .foregroundStyle(state.viewMode == mode ? Hearth.text(dark: dark) : Hearth.muted(dark: dark))
+            .background(state.viewMode == mode ? Hearth.sidebarBackground(dark: dark) : Color.clear)
+    }
+
+    private func totalCopy(_ node: FileNode?) -> String {
+        guard let node else { return "" }
+        if let cap = node.capacity {
+            return ByteSize.formatUsed(node.size, of: cap) + (node.kind == .volume ? " used" : "")
+        }
+        return ByteSize.format(node.size) + " on disk"
+    }
+
+    private func completeCopy(_ node: FileNode?) -> Text {
+        let used = ByteSize.format(node?.size ?? 0)
+        let cap = node?.capacity.map { ByteSize.format($0) } ?? ""
+        return Text("\(used) of \(cap) used · scan complete")
+    }
+
+    private func partialBanner(dark: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text("Scan incomplete. Full Disk Access is off, so Mail, Messages, and other apps’ containers are omitted. Totals are partial.")
+                .font(Hearth.ui(12))
+                .foregroundStyle(Hearth.text(dark: dark))
+            Spacer()
+            Button("Open Full Disk Access") {
+                FullDiskAccess.openSystemSettings()
+            }
+            .buttonStyle(.plain)
+            .font(Hearth.ui(12))
+            .foregroundStyle(Hearth.permanent(dark: dark))
+            .underline()
+        }
+        .padding(12)
+        .background(Hearth.permanent(dark: dark).opacity(0.12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(Hearth.permanent(dark: dark).opacity(0.45), lineWidth: 1)
+        )
+        .padding(.bottom, 12)
+    }
+}

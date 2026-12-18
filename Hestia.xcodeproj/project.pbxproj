@@ -1,0 +1,354 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXFileReference section */
+		A08AC0FDA0B612B1299FB737 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
+		99C79F68BB9FFAF08039F080 /* HearthTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HearthTheme.swift; sourceTree = "<group>"; };
+		A52C33082046D791AA11F464 /* HestiaApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HestiaApp.swift; sourceTree = "<group>"; };
+		81D795CE29597F8B06DE0692 /* JobPlaceholderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobPlaceholderView.swift; sourceTree = "<group>"; };
+		DC0533B1426F12E7C005D785 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		2EC9570135D7328C60143E29 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		5F15C45AA8DC36B51B4D1D86 /* InspectBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectBar.swift; sourceTree = "<group>"; };
+		697A8597C9098DBBE68B2BB4 /* MapLegendView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapLegendView.swift; sourceTree = "<group>"; };
+		747F049D033DC16A3C7EE139 /* StorageListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageListView.swift; sourceTree = "<group>"; };
+		F069AE22EE1D6D1EAD6412AE /* StorageMapPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageMapPane.swift; sourceTree = "<group>"; };
+		B8E487663A020E630DB3AE25 /* TreemapNSView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TreemapNSView.swift; sourceTree = "<group>"; };
+		39D8ECE4892977487788CB23 /* TreemapPacker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TreemapPacker.swift; sourceTree = "<group>"; };
+		C1C2804D306D12D0B83C2D50 /* TreemapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TreemapView.swift; sourceTree = "<group>"; };
+		0821B40FC4D08135C9F5FE25 /* FullDiskAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullDiskAccess.swift; sourceTree = "<group>"; };
+		5F6901F7A821E40A0AD19425 /* FullDiskAccessGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullDiskAccessGate.swift; sourceTree = "<group>"; };
+		E9710AABAB1BF159B1C7D333 /* DirectoryWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryWalk.swift; sourceTree = "<group>"; };
+		4168DF0EEC1D6A45DDF46784 /* DiskScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskScanner.swift; sourceTree = "<group>"; };
+		35A0E354414FEA52282CE701 /* VolumeProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeProbe.swift; sourceTree = "<group>"; };
+		8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteSize.swift; sourceTree = "<group>"; };
+		E70527B0837C8ACE5019762F /* FileNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileNode.swift; sourceTree = "<group>"; };
+		81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KindGlyph.swift; sourceTree = "<group>"; };
+		451733779B6E7A8018AA953C /* ShrineIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShrineIcons.swift; sourceTree = "<group>"; };
+		8F071072374201B0DC3596B1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = wrapper.plist; path = Info.plist; sourceTree = "<group>"; };
+		7D1043473D55BFA90E8530D3 /* Hestia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hestia.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXBuildFile section */
+		B3391EA224892AF03988BA31 /* AppState.swift in Sources */ = {isa = PBXBuildFile; fileRef = A08AC0FDA0B612B1299FB737 /* AppState.swift */; };
+		F5E1F74CDBD41F7D82527F4D /* HearthTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99C79F68BB9FFAF08039F080 /* HearthTheme.swift */; };
+		5F25C9A3AC832F3C51C8A48E /* HestiaApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A52C33082046D791AA11F464 /* HestiaApp.swift */; };
+		A8D0B222A5238784F462BB15 /* JobPlaceholderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81D795CE29597F8B06DE0692 /* JobPlaceholderView.swift */; };
+		406C861E8228A6A26B5DC969 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC0533B1426F12E7C005D785 /* RootView.swift */; };
+		40796BD5A101CD3FFB1E2017 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EC9570135D7328C60143E29 /* SidebarView.swift */; };
+		5E79177D844A27D78F2F88BF /* InspectBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F15C45AA8DC36B51B4D1D86 /* InspectBar.swift */; };
+		13EE22962A08AD2AE86F3567 /* MapLegendView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 697A8597C9098DBBE68B2BB4 /* MapLegendView.swift */; };
+		1A875817B81FB35E4A6CE18C /* StorageListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 747F049D033DC16A3C7EE139 /* StorageListView.swift */; };
+		B95118A47C3584EC2B7198D3 /* StorageMapPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = F069AE22EE1D6D1EAD6412AE /* StorageMapPane.swift */; };
+		855A4B8CE0B321128B4F979F /* TreemapNSView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E487663A020E630DB3AE25 /* TreemapNSView.swift */; };
+		EA66126B0C5449949704CDC8 /* TreemapPacker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39D8ECE4892977487788CB23 /* TreemapPacker.swift */; };
+		EACA437FFB977E0F1CA45CAD /* TreemapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C2804D306D12D0B83C2D50 /* TreemapView.swift */; };
+		BE70E8CCA8614D9A75BED243 /* FullDiskAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0821B40FC4D08135C9F5FE25 /* FullDiskAccess.swift */; };
+		AD529A643E5278FB77714714 /* FullDiskAccessGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F6901F7A821E40A0AD19425 /* FullDiskAccessGate.swift */; };
+		EF0F55EAC8A0558B15259EE5 /* DirectoryWalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9710AABAB1BF159B1C7D333 /* DirectoryWalk.swift */; };
+		BB9EE9E6BBAD398528B64D17 /* DiskScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4168DF0EEC1D6A45DDF46784 /* DiskScanner.swift */; };
+		234758611CE2A04C0619115C /* VolumeProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35A0E354414FEA52282CE701 /* VolumeProbe.swift */; };
+		E076035857C861EFC786AF02 /* ByteSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */; };
+		D3E730CABF6252A7F32FBA5F /* FileNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70527B0837C8ACE5019762F /* FileNode.swift */; };
+		6E372EFE64AC7F8E88A07CDD /* KindGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */; };
+		10FF0C18A5FC83E1AD7451FA /* ShrineIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451733779B6E7A8018AA953C /* ShrineIcons.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXGroup section */
+		2627BF499EE28C329A0D3E16 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A08AC0FDA0B612B1299FB737 /* AppState.swift */,
+				99C79F68BB9FFAF08039F080 /* HearthTheme.swift */,
+				A52C33082046D791AA11F464 /* HestiaApp.swift */,
+				81D795CE29597F8B06DE0692 /* JobPlaceholderView.swift */,
+				DC0533B1426F12E7C005D785 /* RootView.swift */,
+				2EC9570135D7328C60143E29 /* SidebarView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		E94BD22BFB32984A3A56BB40 /* Map */ = {
+			isa = PBXGroup;
+			children = (
+				5F15C45AA8DC36B51B4D1D86 /* InspectBar.swift */,
+				697A8597C9098DBBE68B2BB4 /* MapLegendView.swift */,
+				747F049D033DC16A3C7EE139 /* StorageListView.swift */,
+				F069AE22EE1D6D1EAD6412AE /* StorageMapPane.swift */,
+				B8E487663A020E630DB3AE25 /* TreemapNSView.swift */,
+				39D8ECE4892977487788CB23 /* TreemapPacker.swift */,
+				C1C2804D306D12D0B83C2D50 /* TreemapView.swift */,
+			);
+			path = Map;
+			sourceTree = "<group>";
+		};
+		A090967F2EE789D966F07502 /* Scanner */ = {
+			isa = PBXGroup;
+			children = (
+				E9710AABAB1BF159B1C7D333 /* DirectoryWalk.swift */,
+				4168DF0EEC1D6A45DDF46784 /* DiskScanner.swift */,
+				35A0E354414FEA52282CE701 /* VolumeProbe.swift */,
+			);
+			path = Scanner;
+			sourceTree = "<group>";
+		};
+		F7FF9D7B4D3B04B26F352670 /* Permissions */ = {
+			isa = PBXGroup;
+			children = (
+				0821B40FC4D08135C9F5FE25 /* FullDiskAccess.swift */,
+				5F6901F7A821E40A0AD19425 /* FullDiskAccessGate.swift */,
+			);
+			path = Permissions;
+			sourceTree = "<group>";
+		};
+		1DD6474FCB42DDA6FEFB4E57 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */,
+				E70527B0837C8ACE5019762F /* FileNode.swift */,
+				81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */,
+				451733779B6E7A8018AA953C /* ShrineIcons.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		02CB30BE017A023BE987281D /* Hestia */ = {
+			isa = PBXGroup;
+			children = (
+				2627BF499EE28C329A0D3E16 /* App */,
+				E94BD22BFB32984A3A56BB40 /* Map */,
+				A090967F2EE789D966F07502 /* Scanner */,
+				F7FF9D7B4D3B04B26F352670 /* Permissions */,
+				1DD6474FCB42DDA6FEFB4E57 /* Shared */,
+				8F071072374201B0DC3596B1 /* Info.plist */,
+			);
+			path = Hestia;
+			sourceTree = "<group>";
+		};
+		CAFB26DDB026FB516AEEB037 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				7D1043473D55BFA90E8530D3 /* Hestia.app */,
+			);
+			sourceTree = "<group>";
+		};
+		AB43D50C524CA43B9B2C1A74 /* Hestia */ = {
+			isa = PBXGroup;
+			children = (
+				02CB30BE017A023BE987281D /* Hestia */,
+				CAFB26DDB026FB516AEEB037 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXSourcesBuildPhase section */
+		BCE16DD0260827ECF338C787 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B3391EA224892AF03988BA31 /* AppState.swift in Sources */,
+				F5E1F74CDBD41F7D82527F4D /* HearthTheme.swift in Sources */,
+				5F25C9A3AC832F3C51C8A48E /* HestiaApp.swift in Sources */,
+				A8D0B222A5238784F462BB15 /* JobPlaceholderView.swift in Sources */,
+				406C861E8228A6A26B5DC969 /* RootView.swift in Sources */,
+				40796BD5A101CD3FFB1E2017 /* SidebarView.swift in Sources */,
+				5E79177D844A27D78F2F88BF /* InspectBar.swift in Sources */,
+				13EE22962A08AD2AE86F3567 /* MapLegendView.swift in Sources */,
+				1A875817B81FB35E4A6CE18C /* StorageListView.swift in Sources */,
+				B95118A47C3584EC2B7198D3 /* StorageMapPane.swift in Sources */,
+				855A4B8CE0B321128B4F979F /* TreemapNSView.swift in Sources */,
+				EA66126B0C5449949704CDC8 /* TreemapPacker.swift in Sources */,
+				EACA437FFB977E0F1CA45CAD /* TreemapView.swift in Sources */,
+				BE70E8CCA8614D9A75BED243 /* FullDiskAccess.swift in Sources */,
+				AD529A643E5278FB77714714 /* FullDiskAccessGate.swift in Sources */,
+				EF0F55EAC8A0558B15259EE5 /* DirectoryWalk.swift in Sources */,
+				BB9EE9E6BBAD398528B64D17 /* DiskScanner.swift in Sources */,
+				234758611CE2A04C0619115C /* VolumeProbe.swift in Sources */,
+				E076035857C861EFC786AF02 /* ByteSize.swift in Sources */,
+				D3E730CABF6252A7F32FBA5F /* FileNode.swift in Sources */,
+				6E372EFE64AC7F8E88A07CDD /* KindGlyph.swift in Sources */,
+				10FF0C18A5FC83E1AD7451FA /* ShrineIcons.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7561BFB015D8F536760CB671 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		0E8A3AD980EC179856012B7E /* Hestia */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F9F2D0B759F86102A72BBB41 /* Build configuration list for PBXNativeTarget "Hestia" */;
+			buildPhases = (
+				BCE16DD0260827ECF338C787 /* Sources */,
+				7561BFB015D8F536760CB671 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Hestia;
+			productName = Hestia;
+			productReference = 7D1043473D55BFA90E8530D3 /* Hestia.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					0E8A3AD980EC179856012B7E = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = 7A5B45D31E0DAAE233D4D361 /* Build configuration list for PBXProject "Hestia" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = AB43D50C524CA43B9B2C1A74;
+			productRefGroup = CAFB26DDB026FB516AEEB037 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0E8A3AD980EC179856012B7E /* Hestia */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin XCBuildConfiguration section */
+		5E8ACABCCBE1DB5D311988C9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		F84FD35CA8548076F2B51EDF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				SDKROOT = macosx;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		53797DE442FCF2C62405D6BD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				EXCLUDED_ARCHS = x86_64 i386;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGNING_ALLOWED = YES;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Hestia/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.hestia.Hestia;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+			};
+			name = Debug;
+		};
+		C015BAAA3C846BD82DBAB3CE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				EXCLUDED_ARCHS = x86_64 i386;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGNING_ALLOWED = YES;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Hestia/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.hestia.Hestia;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		7A5B45D31E0DAAE233D4D361 /* Build configuration list for PBXProject "Hestia" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E8ACABCCBE1DB5D311988C9 /* Debug */,
+				F84FD35CA8548076F2B51EDF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F9F2D0B759F86102A72BBB41 /* Build configuration list for PBXNativeTarget "Hestia" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				53797DE442FCF2C62405D6BD /* Debug */,
+				C015BAAA3C846BD82DBAB3CE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

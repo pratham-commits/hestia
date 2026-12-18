@@ -1,0 +1,334 @@
+// Walk one folder tree on a background task and measure on-disk size.
+// Swift note: `async` means this function can pause while the disk is busy,
+// so the window thread is never stuck inside `readdir`.
+
+import Foundation
+
+struct NodeDraft: Sendable, Hashable {
+    var url: URL
+    var parentURL: URL?
+    var name: String
+    var size: Int64
+    var logicalSize: Int64
+    var usesPhysical: Bool
+    var kind: NodeKind
+    var capacity: Int64?
+    var available: Int64?
+    var isInternal: Bool
+    var isReadable: Bool
+}
+
+enum DirectoryWalk {
+    /// Names we never enter. These are system bookkeeping, not user files.
+    static let skipNames: Set<String> = [
+        ".fseventsd",
+        ".Spotlight-V100",
+        ".TemporaryItems",
+        ".Trashes",
+        ".Trash",
+        ".DocumentRevisions-V100",
+        ".PKInstallSandboxManager",
+        ".MobileBackups",
+        ".vol",
+    ]
+
+    /// Measure `url` and every folder under it. `emit` is called for each
+    /// directory when its size is known (children first, then the parent).
+    static func measure(
+        url: URL,
+        parent: URL?,
+        volumeRoot: URL,
+        kind: NodeKind,
+        gate: WalkGate,
+        shouldCancel: @escaping @Sendable () -> Bool,
+        emit: @escaping @Sendable (NodeDraft) async -> Void
+    ) async -> (node: NodeDraft, skipped: [SkippedPath]) {
+        await walk(
+            url: url,
+            parent: parent,
+            volumeRoot: volumeRoot,
+            kind: kind,
+            depth: 0,
+            gate: gate,
+            shouldCancel: shouldCancel,
+            emit: emit
+        )
+    }
+
+    private static func walk(
+        url: URL,
+        parent: URL?,
+        volumeRoot: URL,
+        kind: NodeKind,
+        depth: Int,
+        gate: WalkGate,
+        shouldCancel: @escaping @Sendable () -> Bool,
+        emit: @escaping @Sendable (NodeDraft) async -> Void
+    ) async -> (node: NodeDraft, skipped: [SkippedPath]) {
+        if shouldCancel() {
+            return (blank(url, parent: parent, kind: kind, readable: false), [])
+        }
+
+        let keys: Set<URLResourceKey> = resourceKeys
+        let values: URLResourceValues
+        do {
+            values = try url.resourceValues(forKeys: keys)
+        } catch {
+            let node = blank(url, parent: parent, kind: kind, readable: false)
+            await emit(node)
+            return (node, [SkippedPath(url: url, reason: "unreadable")])
+        }
+
+        if values.isSymbolicLink == true {
+            let node = blank(url, parent: parent, kind: .file, readable: true)
+            return (node, [])
+        }
+
+        let isPackage = values.isPackage == true
+        let isDir = values.isDirectory == true && !isPackage
+        if !isDir {
+            let (physical, logical, usedPhysical) = fileSizes(values)
+            let node = draft(
+                url, parent: parent, size: physical, logical: logical,
+                physical: usedPhysical, kind: .file, readable: true
+            )
+            return (node, [])
+        }
+
+        if depth > 0, isOtherVolume(url, volumeRoot: volumeRoot, values: values) {
+            let node = blank(url, parent: parent, kind: .folder, readable: false)
+            await emit(node)
+            return (node, [SkippedPath(url: url, reason: "other volume")])
+        }
+
+        // Sealed system: show a tile, do not spend the whole scan inside it.
+        if url.path == "/System" {
+            let sys = shallowSize(url)
+            let node = draft(
+                url, parent: parent, size: sys.physical, logical: sys.logical,
+                physical: sys.usedPhysical, kind: .folder, readable: true
+            )
+            await emit(node)
+            return (node, [])
+        }
+
+        let fm = FileManager()
+        let children: [URL]
+        do {
+            children = try fm.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: Array(keys),
+                options: []
+            )
+        } catch {
+            let node = blank(url, parent: parent, kind: kind, readable: false)
+            await emit(node)
+            return (node, [SkippedPath(url: url, reason: "unreadable")])
+        }
+
+        var skipped: [SkippedPath] = []
+        var totalPhysical: Int64 = 0
+        var totalLogical: Int64 = 0
+        var usedPhysical = false
+        var dirs: [URL] = []
+
+        for child in children {
+            if shouldCancel() { break }
+            let name = child.lastPathComponent
+            if skipNames.contains(name) { continue }
+            if depth == 0 && (name == "Volumes" || name == "dev" || name == "cores") { continue }
+
+            guard let childValues = try? child.resourceValues(forKeys: keys) else {
+                skipped.append(SkippedPath(url: child, reason: "unreadable"))
+                continue
+            }
+            if childValues.isSymbolicLink == true { continue }
+            let childIsPackage = childValues.isPackage == true
+            let childIsDir = childValues.isDirectory == true && !childIsPackage
+            if childIsDir {
+                dirs.append(child)
+            } else {
+                let (p, l, phys) = fileSizes(childValues)
+                totalPhysical += p
+                totalLogical += l
+                usedPhysical = usedPhysical || phys
+            }
+        }
+
+        let dirResults: [(NodeDraft, [SkippedPath])] = await withTaskGroup(
+            of: (NodeDraft, [SkippedPath]).self
+        ) { group in
+            for dir in dirs {
+                group.addTask {
+                    await gate.enter()
+                    let result = await walk(
+                        url: dir,
+                        parent: url,
+                        volumeRoot: volumeRoot,
+                        kind: .folder,
+                        depth: depth + 1,
+                        gate: gate,
+                        shouldCancel: shouldCancel,
+                        emit: emit
+                    )
+                    await gate.leave()
+                    return result
+                }
+            }
+            var collected: [(NodeDraft, [SkippedPath])] = []
+            for await result in group {
+                collected.append(result)
+            }
+            return collected
+        }
+
+        for (childNode, childSkipped) in dirResults {
+            totalPhysical += childNode.size
+            totalLogical += childNode.logicalSize
+            usedPhysical = usedPhysical || childNode.usesPhysical
+            skipped.append(contentsOf: childSkipped)
+        }
+
+        let node = draft(
+            url, parent: parent, size: totalPhysical, logical: totalLogical,
+            physical: usedPhysical, kind: kind, readable: true
+        )
+        await emit(node)
+        return (node, skipped)
+    }
+
+    static func listImmediate(url: URL) -> (nodes: [NodeDraft], skipped: [SkippedPath]) {
+        let fm = FileManager()
+        let keys = Array(resourceKeys)
+        let children: [URL]
+        do {
+            children = try fm.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: keys,
+                options: []
+            )
+        } catch {
+            return ([], [SkippedPath(url: url, reason: "unreadable")])
+        }
+
+        var nodes: [NodeDraft] = []
+        var skipped: [SkippedPath] = []
+        for child in children {
+            let name = child.lastPathComponent
+            if skipNames.contains(name) { continue }
+            if url.path == "/" && (name == "Volumes" || name == "dev" || name == "cores") { continue }
+            guard let values = try? child.resourceValues(forKeys: Set(keys)) else {
+                skipped.append(SkippedPath(url: child, reason: "unreadable"))
+                continue
+            }
+            if values.isSymbolicLink == true { continue }
+            let isPackage = values.isPackage == true
+            let isDir = values.isDirectory == true && !isPackage
+            if isDir {
+                nodes.append(blank(child, parent: url, kind: .folder, readable: true))
+            } else {
+                let (p, l, phys) = fileSizes(values)
+                nodes.append(
+                    draft(child, parent: url, size: p, logical: l, physical: phys, kind: .file, readable: true)
+                )
+            }
+        }
+        return (nodes, skipped)
+    }
+
+    private static let resourceKeys: Set<URLResourceKey> = [
+        .isDirectoryKey,
+        .isRegularFileKey,
+        .isSymbolicLinkKey,
+        .isPackageKey,
+        .isVolumeKey,
+        .fileSizeKey,
+        .fileAllocatedSizeKey,
+        .totalFileSizeKey,
+        .totalFileAllocatedSizeKey,
+        .nameKey,
+        .volumeUUIDStringKey,
+    ]
+
+    static func fileSizes(_ values: URLResourceValues) -> (Int64, Int64, Bool) {
+        let logical = Int64(values.totalFileSize ?? values.fileSize ?? 0)
+        if let allocated = values.totalFileAllocatedSize ?? values.fileAllocatedSize {
+            return (Int64(allocated), logical == 0 ? Int64(allocated) : logical, true)
+        }
+        return (logical, logical, false)
+    }
+
+    private static func shallowSize(_ url: URL) -> (physical: Int64, logical: Int64, usedPhysical: Bool) {
+        if let values = try? url.resourceValues(forKeys: resourceKeys) {
+            return fileSizes(values)
+        }
+        return (0, 0, false)
+    }
+
+    private static func isOtherVolume(_ url: URL, volumeRoot: URL, values: URLResourceValues) -> Bool {
+        guard let rootValues = try? volumeRoot.resourceValues(forKeys: [.volumeUUIDStringKey]) else {
+            return false
+        }
+        if let a = values.volumeUUIDString, let b = rootValues.volumeUUIDString {
+            return a != b
+        }
+        return false
+    }
+
+    private static func blank(_ url: URL, parent: URL?, kind: NodeKind, readable: Bool) -> NodeDraft {
+        draft(url, parent: parent, size: 0, logical: 0, physical: false, kind: kind, readable: readable)
+    }
+
+    private static func draft(
+        _ url: URL,
+        parent: URL?,
+        size: Int64,
+        logical: Int64,
+        physical: Bool,
+        kind: NodeKind,
+        readable: Bool
+    ) -> NodeDraft {
+        let name: String
+        if url.path == "/" {
+            name = url.lastPathComponent.isEmpty ? "Macintosh HD" : url.lastPathComponent
+        } else {
+            name = url.lastPathComponent
+        }
+        return NodeDraft(
+            url: url,
+            parentURL: parent,
+            name: name,
+            size: size,
+            logicalSize: logical,
+            usesPhysical: physical,
+            kind: kind,
+            capacity: nil,
+            available: nil,
+            isInternal: false,
+            isReadable: readable
+        )
+    }
+}
+
+/// Caps how many folder walks run at once. Too many open directories waste RAM.
+actor WalkGate {
+    private var running = 0
+    private let limit: Int
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(limit: Int) { self.limit = limit }
+
+    func enter() async {
+        if running >= limit {
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        running += 1
+    }
+
+    func leave() {
+        running -= 1
+        if running < limit, !waiters.isEmpty {
+            waiters.removeFirst().resume()
+        }
+    }
+}

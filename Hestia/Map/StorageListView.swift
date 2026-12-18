@@ -1,0 +1,147 @@
+// Finder-style list of the current folder. Volumes first at the top.
+// Single-click expands children under the row. Double-click enters.
+// Swift note: we flatten the open rows into one array so SwiftUI does not
+// have to recurse into `some View` (that makes the compiler give up).
+
+import SwiftUI
+
+struct StorageListView: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        let rows = flattened(parent: state.currentURL, depth: 0)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if rows.isEmpty {
+                    Text(emptyCopy)
+                        .font(Hearth.ui(12))
+                        .foregroundStyle(Hearth.muted(dark: dark))
+                        .padding(.vertical, 12)
+                }
+                ForEach(rows, id: \.node.id) { row in
+                    ListRow(
+                        node: row.node,
+                        depth: row.depth,
+                        selected: state.selectedURL == row.node.url,
+                        expanded: state.listOpen.contains(row.node.url),
+                        dark: dark,
+                        onSingle: { state.toggleListRow(row.node.url) },
+                        onDouble: { if row.node.isDirectory { state.enter(row.node) } }
+                    )
+                }
+            }
+        }
+    }
+
+    private struct OutlineRow {
+        var node: FileNode
+        var depth: Int
+    }
+
+    private func flattened(parent: URL, depth: Int) -> [OutlineRow] {
+        var out: [OutlineRow] = []
+        let kids: [FileNode]
+        if let rollup = state.nodes[parent], rollup.isRollup {
+            kids = rollup.children
+        } else {
+            kids = state.children(of: parent)
+        }
+        for node in kids {
+            out.append(OutlineRow(node: node, depth: depth))
+            if state.listOpen.contains(node.url), node.isDirectory {
+                out.append(contentsOf: flattened(parent: node.url, depth: depth + 1))
+            }
+        }
+        return out
+    }
+
+    private var emptyCopy: String {
+        if state.scanPhase == .scanning {
+            return "Scanning…"
+        }
+        return "This folder has no children we can list."
+    }
+}
+
+private struct ListRow: View {
+    var node: FileNode
+    var depth: Int
+    var selected: Bool
+    var expanded: Bool
+    var dark: Bool
+    var onSingle: () -> Void
+    var onDouble: () -> Void
+
+    @State private var clickWork: DispatchWorkItem?
+
+    var body: some View {
+        Button(action: handleClick) {
+            HStack(spacing: 8) {
+                Text(node.isDirectory ? (expanded ? "−" : "+") : " ")
+                    .font(Hearth.ui(12, weight: .semibold))
+                    .foregroundStyle(Hearth.muted(dark: dark))
+                    .frame(width: 14)
+                KindGlyph(
+                    isFile: NodeKindStyle.isFile(node),
+                    size: 14,
+                    color: Hearth.text(dark: dark)
+                )
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(node.name)
+                        .font(Hearth.ui(13))
+                        .foregroundStyle(Hearth.text(dark: dark))
+                        .lineLimit(1)
+                    if node.kind == .volume {
+                        Text(node.isInternal ? "Internal · APFS" : "External · APFS")
+                            .font(Hearth.ui(11))
+                            .foregroundStyle(Hearth.muted(dark: dark))
+                    }
+                }
+                Spacer(minLength: 8)
+                Text(sizeText)
+                    .font(Hearth.ui(12))
+                    .monospacedDigit()
+                    .foregroundStyle(Hearth.text(dark: dark))
+            }
+            .padding(.vertical, 5)
+            .padding(.trailing, 8)
+            .padding(.leading, 8 + CGFloat(depth) * 16)
+            .background(selected ? Hearth.ember(dark: dark).opacity(0.16) : Color.clear)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Hearth.hair(dark: dark))
+                .frame(height: 1)
+        }
+    }
+
+    private var sizeText: String {
+        if let cap = node.capacity {
+            return ByteSize.formatUsed(node.size, of: cap)
+        }
+        return ByteSize.format(node.size)
+    }
+
+    private func handleClick() {
+        // Two quick clicks are a double-click. We wait a beat before treating
+        // a click as "expand" so the second click can cancel that.
+        if let clickWork {
+            clickWork.cancel()
+            self.clickWork = nil
+            onDouble()
+            return
+        }
+        let work = DispatchWorkItem {
+            onSingle()
+        }
+        clickWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            if clickWork === work { clickWork = nil }
+        }
+    }
+}
