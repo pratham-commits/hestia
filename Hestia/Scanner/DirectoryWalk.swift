@@ -223,12 +223,13 @@ enum DirectoryWalk {
 
     static func listImmediate(url: URL) -> (nodes: [NodeDraft], skipped: [SkippedPath]) {
         let fm = FileManager()
-        let keys = Array(resourceKeys)
+        // Do not prefetch allocated-size keys here. Asking for them on `/`
+        // can stall the first paint of the map for a long time.
         let children: [URL]
         do {
             children = try fm.contentsOfDirectory(
                 at: url,
-                includingPropertiesForKeys: keys,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .nameKey],
                 options: []
             )
         } catch {
@@ -237,11 +238,16 @@ enum DirectoryWalk {
 
         var nodes: [NodeDraft] = []
         var skipped: [SkippedPath] = []
+        let cheapKeys: Set<URLResourceKey> = [
+            .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .nameKey,
+            .fileSizeKey, .fileAllocatedSizeKey,
+        ]
         for child in children {
             let name = child.lastPathComponent
             if skipNames.contains(name) { continue }
+            if name.hasPrefix(".") { continue }
             if url.path == "/" && (name == "Volumes" || name == "dev" || name == "cores") { continue }
-            guard let values = try? child.resourceValues(forKeys: Set(keys)) else {
+            guard let values = try? child.resourceValues(forKeys: cheapKeys) else {
                 skipped.append(SkippedPath(url: child, reason: "unreadable"))
                 continue
             }

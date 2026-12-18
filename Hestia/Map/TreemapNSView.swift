@@ -50,8 +50,13 @@ final class TreemapNSView: NSView {
     private var hoverURL: URL?
 
     override var isFlipped: Bool { true }
-    override var isOpaque: Bool { true }
+    /// False so a too-large hosting frame cannot paint over SwiftUI chrome.
+    override var isOpaque: Bool { false }
     override var acceptsFirstResponder: Bool { true }
+    override var clipsToBounds: Bool {
+        get { true }
+        set { }
+    }
 
     override func updateLayer() {
         layer?.backgroundColor = backgroundColor.cgColor
@@ -333,7 +338,7 @@ enum TreemapLayout {
         let open = nested.contains(node.url) && node.isDirectory
         if open {
             let header = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(headerHeight, frame.height))
-            let minus = CGRect(x: frame.minX + 7, y: frame.minY + 5, width: 18, height: 18)
+            let minus = CGRect(x: frame.minX + 6, y: frame.minY + 4, width: 26, height: 22)
             let nest = CGRect(
                 x: frame.minX + 3,
                 y: header.maxY,

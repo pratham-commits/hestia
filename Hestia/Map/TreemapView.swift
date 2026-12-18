@@ -18,6 +18,13 @@ struct TreemapView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> TreemapNSView {
         let view = TreemapNSView()
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentHuggingPriority(.defaultLow, for: .vertical)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.layoutArea)
+        view.setAccessibilityLabel("Storage map")
         view.onSelect = onSelect
         view.onNest = onNest
         view.onEnter = onEnter

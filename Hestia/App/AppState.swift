@@ -175,7 +175,7 @@ final class AppState {
         let newScanner = DiskScanner()
         scanner = newScanner
         let isPartial = !hasFullDiskAccess
-        scanTask = Task { [weak self] in
+        scanTask = Task.detached { [weak self] in
             await newScanner.scanAllVolumes(isPartial: isPartial) { [weak self] event in
                 await self?.apply(event, generation: generation)
             }
@@ -413,13 +413,23 @@ final class AppState {
             if stored.available == nil { stored.available = old.available }
             if !stored.isInternal { stored.isInternal = old.isInternal }
         }
+        let isNew = nodes[stored.url] == nil
         nodes[stored.url] = stored
+        var addedChild = false
         if let parent {
             var kids = childrenOf[parent] ?? []
             if !kids.contains(stored.url) {
                 kids.append(stored.url)
                 childrenOf[parent] = kids
+                addedChild = true
             }
+        }
+        // New tiles must show immediately. Size-only updates stay throttled so
+        // a deep walk cannot flood SwiftUI.
+        if isNew || addedChild {
+            lastPublish = Date()
+            publishTree()
+            return
         }
         let now = Date()
         if now.timeIntervalSince(lastPublish) > 0.2 {

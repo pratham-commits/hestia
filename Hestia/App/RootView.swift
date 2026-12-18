@@ -18,13 +18,16 @@ struct RootView: View {
                     SidebarView()
                         .navigationSplitViewColumnWidth(min: 200, ideal: 228, max: 280)
                 } detail: {
-                    switch state.job {
-                    case .storage:
-                        StorageMapPane()
-                    default:
-                        JobPlaceholderView(job: state.job)
+                    NavigationStack {
+                        switch state.job {
+                        case .storage:
+                            StorageMapPane()
+                        default:
+                            JobPlaceholderView(job: state.job)
+                        }
                     }
                 }
+                .navigationSplitViewStyle(.balanced)
             }
         }
         .background(Hearth.windowBackground(dark: scheme == .dark))

@@ -52,18 +52,22 @@ struct StorageMapPane: View {
 
             Group {
                 if state.viewMode == .map {
-                    TreemapView(
-                        nodes: state.children(of: state.currentURL),
-                        nested: state.nested,
-                        selected: state.selectedURL,
-                        parentURL: state.currentURL,
-                        childrenOf: { state.children(of: $0) },
-                        onSelect: { state.selectedURL = $0.url },
-                        onNest: { state.nest($0) },
-                        onEnter: { state.enter($0) },
-                        onCollapse: { state.collapse($0) }
-                    )
+                    GeometryReader { geo in
+                        TreemapView(
+                            nodes: state.children(of: state.currentURL),
+                            nested: state.nested,
+                            selected: state.selectedURL,
+                            parentURL: state.currentURL,
+                            childrenOf: { state.children(of: $0) },
+                            onSelect: { state.selectedURL = $0.url },
+                            onNest: { state.nest($0) },
+                            onEnter: { state.enter($0) },
+                            onCollapse: { state.collapse($0) }
+                        )
+                        .frame(width: geo.size.width, height: geo.size.height)
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
                     InspectBar(
                         node: state.selectedURL.flatMap { state.node(at: $0) },
                         dark: dark
@@ -77,6 +81,8 @@ struct StorageMapPane: View {
         }
         .padding(28)
         .background(Hearth.windowBackground(dark: dark))
+        .navigationTitle(node?.name ?? "Storage")
+        .toolbarBackground(Hearth.windowBackground(dark: dark), for: .windowToolbar)
     }
 
     private func crumbRow(dark: Bool) -> some View {

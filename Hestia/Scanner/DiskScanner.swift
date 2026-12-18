@@ -85,16 +85,22 @@ actor DiskScanner {
                 )
             )
 
-            let (listed, listSkipped) = DirectoryWalk.listImmediate(url: volume.url)
+            let listed: [NodeDraft]
+            let listSkipped: [SkippedPath]
+            (listed, listSkipped) = await Task.detached(priority: .userInitiated) {
+                DirectoryWalk.listImmediate(url: volume.url)
+            }.value
             for skip in listSkipped { await emit(.skipped(skip)) }
-            for child in listed where child.kind == .file {
+            // Show every immediate child before measuring, or one huge folder
+            // walk would leave the map empty except a 0 B stub.
+            for child in listed {
+                if cancelFlag.isSet() { break }
                 await emit(.node(child))
             }
 
             var skipped: [SkippedPath] = listSkipped
             for child in listed where child.kind != .file {
                 if cancelFlag.isSet() { break }
-                await emit(.node(child))
                 do {
                     let result = try await DirectoryWalk.measure(
                         url: child.url,
