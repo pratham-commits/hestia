@@ -11,6 +11,7 @@ enum PackerTests {
         failed += check("huge plus tiny both visible", hugePlusTiny())
         failed += check("all frames stay in bounds", twentyFit())
         failed += check("too many children rolls up", rollsUp())
+        failed += check("does not shrink tiles to cram labels", doesNotCram())
         failed += check("nested tiny nest still fits", tinyNest())
         failed += check("zero and equal sizes", equalSizes())
         failed += check("one child fills the viewport", singleChild())
@@ -56,6 +57,17 @@ enum PackerTests {
         let result = TreemapPacker.pack(sizes: sizes, in: bounds)
         guard result.tiles.count == 20 else { return false }
         return allFit(result.tiles, in: bounds, minW: TreemapPacker.floorWidth, minH: TreemapPacker.floorHeight)
+    }
+
+    static func doesNotCram() -> Bool {
+        let bounds = CGRect(x: 0, y: 0, width: 800, height: 420)
+        let sizes = Array(repeating: Int64(4_000), count: 48)
+        let result = TreemapPacker.pack(sizes: sizes, in: bounds)
+        guard result.rolledCount > 0 else { return false }
+        guard result.tiles.count < 48 else { return false }
+        let minW = TreemapPacker.minTileWidth - TreemapPacker.grout * 2 - 4
+        let minH = TreemapPacker.minTileHeight - TreemapPacker.grout * 2 - 4
+        return allFit(result.tiles, in: bounds, minW: minW, minH: minH)
     }
 
     static func rollsUp() -> Bool {

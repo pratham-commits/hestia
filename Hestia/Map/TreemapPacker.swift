@@ -56,7 +56,7 @@ struct TreemapPacker: Sendable {
             return Result(tiles: [], rolledCount: 0, usedRowFallback: false)
         }
 
-        let mins = chosenMinSize(count: sizes.count, bounds: box)
+        let mins = chosenMinSize(bounds: box)
         let minW = mins.width
         let minH = mins.height
 
@@ -64,12 +64,17 @@ struct TreemapPacker: Sendable {
         let rolled: Int
         let visibleSizes: [Int64]
         if sizes.count > maxVisible {
-            let keep = max(1, maxVisible - 1)
-            let head = Array(sizes.prefix(keep))
-            let tail = sizes.dropFirst(keep)
-            let other = tail.reduce(Int64(0), +)
-            visibleSizes = head + [max(other, 1)]
-            rolled = tail.count
+            if maxVisible <= 1 {
+                visibleSizes = [max(sizes.reduce(0, +), 1)]
+                rolled = sizes.count
+            } else {
+                let keep = maxVisible - 1
+                let head = Array(sizes.prefix(keep))
+                let tail = sizes.dropFirst(keep)
+                let other = tail.reduce(Int64(0), +)
+                visibleSizes = head + [max(other, 1)]
+                rolled = tail.count
+            }
         } else {
             visibleSizes = sizes
             rolled = 0
@@ -112,22 +117,13 @@ struct TreemapPacker: Sendable {
         var usedRowFallback: Bool
     }
 
-    /// Prefer 118×54. If that cannot fit every child, shrink toward 72×36
-    /// before we give up and roll the smallest into "other".
-    private static func chosenMinSize(count: Int, bounds: CGRect) -> (width: CGFloat, height: CGFloat) {
-        var w = min(Self.minTileWidth, bounds.width)
-        var h = min(Self.minTileHeight, bounds.height)
-        let n = max(count, 1)
-        while maxTiles(in: bounds, minWidth: w, minHeight: h) < n {
-            let nextW = max(Self.floorWidth, w - 8)
-            let nextH = max(Self.floorHeight, h - 4)
-            if nextW == w && nextH == h { break }
-            w = min(nextW, bounds.width)
-            h = min(nextH, bounds.height)
-        }
-        w = min(w, bounds.width)
-        h = min(h, bounds.height)
-        return (max(w, 1), max(h, 1))
+    /// Prefer 118×54 so a name and size fit. If the children cannot all fit
+    /// at that size, roll the smallest into "other" — do not shrink tiles
+    /// until labels clip.
+    private static func chosenMinSize(bounds: CGRect) -> (width: CGFloat, height: CGFloat) {
+        let w = min(Self.minTileWidth, max(bounds.width, 1))
+        let h = min(Self.minTileHeight, max(bounds.height, 1))
+        return (w, h)
     }
 
     private static func layout(
