@@ -1,6 +1,8 @@
 # Hestia
 
-Native macOS app that shows what takes up disk space. Milestone 1 is a read-only storage map and Finder-style list. No Trash, leftover matching, or Homebrew yet.
+Native macOS app that shows what takes up disk space.
+
+**0.0.1** is a read-only storage map and Finder-style list. It does not move files to Trash yet, match leftovers, or talk to Homebrew.
 
 Swift 6, SwiftUI + AppKit, macOS 14+, Apple Silicon. No third-party libraries, no Electron, no web views.
 
