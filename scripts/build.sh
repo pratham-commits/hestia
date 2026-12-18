@@ -23,7 +23,9 @@ cp "$ROOT/Hestia/Info.plist" "$APP/Contents/Info.plist"
 if [ -f "$ROOT/Hestia/Assets.xcassets/AppIcon.appiconset/AppIcon.icns" ]; then
   cp "$ROOT/Hestia/Assets.xcassets/AppIcon.appiconset/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 fi
-# Ad-hoc sign with the Info.plist bundle id. Linker-signed "Hestia" plus an
-# unbound Info.plist makes Full Disk Access forget the app after quit.
-codesign --force --sign - --identifier app.hestia.Hestia "$APP"
+# Sign with a stable local identity so Full Disk Access survives rebuilds.
+# Ad-hoc signatures bind FDA to a CDHash that changes every build.
+IDENTITY="$("$ROOT/scripts/ensure-signing-identity.sh")"
+KEYCHAIN="${HOME}/Library/Application Support/Hestia/codesign.keychain-db"
+codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --identifier app.hestia.Hestia "$APP"
 echo "built $APP"

@@ -36,6 +36,7 @@ struct FullDiskAccessGate: View {
             .padding(.vertical, 8)
             HStack(spacing: 12) {
                 Button("Open System Settings") {
+                    state.noteOpenedSystemSettings()
                     FullDiskAccess.openSystemSettings()
                 }
                 .buttonStyle(EmberButtonStyle())
@@ -52,7 +53,7 @@ struct FullDiskAccessGate: View {
                         .stroke(Hearth.hair(dark: dark), lineWidth: 1)
                 )
             }
-            Text("If this screen comes back after quit, click Continue with a partial scan. That is not a failed grant — it means this running copy is a new build. Partial scan keeps a banner until a matching Hestia.app stays on the list.")
+            Text("This screen is shown once. If macOS asks you to quit, quit and open this same app. Do not turn the switch off and on again.")
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .padding(.top, 8)

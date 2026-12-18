@@ -157,12 +157,12 @@ struct StorageMapPane: View {
 
     private func partialBanner(dark: Bool) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Scan incomplete. Full Disk Access is off, so Mail, Messages, and other apps’ containers are omitted. Totals are partial.")
+            Text("Scan incomplete. If you already turned Full Disk Access on, quit and reopen this app — the grant does not apply to a copy that was already running. Do not toggle the switch again.")
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.text(dark: dark))
             Spacer()
-            Button("Open Full Disk Access") {
-                FullDiskAccess.openSystemSettings()
+            Button("Relaunch") {
+                FullDiskAccess.relaunchApp()
             }
             .buttonStyle(.plain)
             .font(Hearth.ui(12))

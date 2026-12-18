@@ -63,8 +63,9 @@ final class AppState {
     var viewMode: StorageViewMode = .map
     /// Whether Full Disk Access currently succeeds.
     var hasFullDiskAccess: Bool
-    /// True after the user continues without Full Disk Access.
-    var dismissedFDAGate = false
+    /// True after the user continues without Full Disk Access, or after they
+    /// have already finished the first-run Full Disk Access screen.
+    var dismissedFDAGate: Bool
     /// Current walk status.
     var scanPhase: ScanPhase = .idle
     /// Folders the walker could not read.
@@ -94,7 +95,12 @@ final class AppState {
 
     /// Creates idle state and checks Full Disk Access.
     init() {
-        hasFullDiskAccess = FullDiskAccess.isGranted()
+        let granted = FullDiskAccess.isGranted()
+        hasFullDiskAccess = granted
+        dismissedFDAGate = granted || FullDiskAccess.didFinishSetup
+        if granted {
+            FullDiskAccess.markSetupFinished()
+        }
         currentURL = HestiaURLs.volumes
     }
 
@@ -141,15 +147,29 @@ final class AppState {
         let wasOff = !hasFullDiskAccess
         hasFullDiskAccess = granted
         if granted && wasOff {
-            dismissedFDAGate = true
+            rememberFullDiskAccessSetup()
             startScan(force: true)
         }
     }
 
     /// Dismisses the gate and walks what the process can already read.
     func continuePartialScan() {
-        dismissedFDAGate = true
+        rememberFullDiskAccessSetup()
         startScan(force: true)
+    }
+
+    /// Leaves the first-run screen after the user opens System Settings.
+    func noteOpenedSystemSettings() {
+        rememberFullDiskAccessSetup()
+        if scanPhase == .idle {
+            startScan()
+        }
+    }
+
+    /// Persists that the Full Disk Access screen should not return.
+    private func rememberFullDiskAccessSetup() {
+        dismissedFDAGate = true
+        FullDiskAccess.markSetupFinished()
     }
 
     /// Starts a background volume walk.
