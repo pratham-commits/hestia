@@ -30,8 +30,22 @@ struct NodeDraft: Sendable, Hashable {
     var isReadable: Bool
 }
 
+/// Immediate children of one folder, capped for the map.
+struct ImmediateListing: Sendable {
+    /// Folders and files that get their own tiles.
+    var nodes: [NodeDraft]
+    /// Smaller leftovers rolled into "other".
+    var overflow: [NodeDraft]
+    /// Paths we could not read.
+    var skipped: [SkippedPath]
+}
+
 /// Recursive folder walk used by `DiskScanner`.
 enum DirectoryWalk {
+    /// Max immediate children we keep as their own tiles. The rest become "other".
+    /// The map cannot label more than this in one viewport anyway.
+    static let immediateChildLimit = 80
+
     /// Names we never enter. These are system bookkeeping, not user files.
     static let skipNames: Set<String> = [
         ".fseventsd",
@@ -276,10 +290,11 @@ enum DirectoryWalk {
         )
     }
 
-    static func listImmediate(url: URL) -> (nodes: [NodeDraft], skipped: [SkippedPath]) {
+    /// Lists files and folders in `url` without walking deeper.
+    static func listImmediate(url: URL) -> ImmediateListing {
         let fm = FileManager()
-        // Do not prefetch allocated-size keys here. Asking for them on `/`
-        // can stall the first paint of the map for a long time.
+        // Cheap keys only. Allocated size on every file in Downloads is what
+        // froze the window on double-click.
         let children: [URL]
         do {
             children = try fm.contentsOfDirectory(
@@ -288,14 +303,17 @@ enum DirectoryWalk {
                 options: []
             )
         } catch {
-            return ([], [SkippedPath(url: url, reason: "unreadable")])
+            return ImmediateListing(
+                nodes: [],
+                overflow: [],
+                skipped: [SkippedPath(url: url, reason: "unreadable")]
+            )
         }
 
         var nodes: [NodeDraft] = []
         var skipped: [SkippedPath] = []
         let cheapKeys: Set<URLResourceKey> = [
-            .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .nameKey,
-            .fileSizeKey, .fileAllocatedSizeKey,
+            .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .nameKey, .fileSizeKey,
         ]
         for child in children {
             let name = child.lastPathComponent
@@ -318,7 +336,23 @@ enum DirectoryWalk {
                 )
             }
         }
-        return (nodes, skipped)
+        let split = capping(nodes)
+        return ImmediateListing(nodes: split.keep, overflow: split.overflow, skipped: skipped)
+    }
+
+    /// Keeps the largest folders, then the largest files, up to `immediateChildLimit`.
+    private static func capping(_ nodes: [NodeDraft]) -> (keep: [NodeDraft], overflow: [NodeDraft]) {
+        let folders = nodes.filter { $0.kind != .file }.sorted { $0.size > $1.size }
+        let files = nodes.filter { $0.kind == .file }.sorted { $0.size > $1.size }
+        let limit = immediateChildLimit
+        if folders.count >= limit {
+            return (Array(folders.prefix(limit - 1)), Array(folders.dropFirst(limit - 1)) + files)
+        }
+        let room = limit - folders.count
+        if files.count <= room {
+            return (folders + files, [])
+        }
+        return (folders + Array(files.prefix(room)), Array(files.dropFirst(room)))
     }
 
     private static let resourceKeys: Set<URLResourceKey> = [

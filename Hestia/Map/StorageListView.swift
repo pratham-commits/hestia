@@ -59,6 +59,9 @@ struct StorageListView: View {
     }
 
     private var emptyCopy: String {
+        if state.isListingCurrent {
+            return "Reading folder…"
+        }
         if state.scanPhase == .scanning {
             return "Scanning…"
         }

@@ -85,6 +85,8 @@ final class AppState {
     /// - Complexity: O(1) to read. Views should read this so they refresh
     ///   when ignored node storage changes.
     var treeRevision = 0
+    /// Folders whose immediate children are being listed right now.
+    var listingFolders: Set<URL> = []
 
     @ObservationIgnored private var nodes: [URL: FileNode] = [:]
     @ObservationIgnored private var childrenOf: [URL: [URL]] = [:]
@@ -94,6 +96,8 @@ final class AppState {
     @ObservationIgnored private var scanGeneration = 0
     /// Whether the in-flight walk started with Full Disk Access already on.
     @ObservationIgnored private var scanBeganWithFullDiskAccess = false
+    /// Folders we already listed at this scan generation.
+    @ObservationIgnored private var listedFolders: Set<URL> = []
 
     /// Creates idle state and checks Full Disk Access.
     init() {
@@ -114,6 +118,11 @@ final class AppState {
     /// Whether totals must not be presented as a finished map.
     var isScanPartial: Bool {
         !hasFullDiskAccess || !scanBeganWithFullDiskAccess || scanPhase == .incomplete
+    }
+
+    /// Whether the folder on screen is still reading its immediate children.
+    var isListingCurrent: Bool {
+        listingFolders.contains(currentURL)
     }
 
     /// Internal volume, or the first volume if none is marked internal.
@@ -187,6 +196,8 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
+        listingFolders = []
+        listedFolders = []
         scanPhase = .scanning
         scanBeganWithFullDiskAccess = hasFullDiskAccess
         scanGeneration += 1
@@ -239,7 +250,7 @@ final class AppState {
         selectedURL = node.url
         guard node.isDirectory else { return }
         nested.insert(node.url)
-        revealImmediateChildren(of: node.url)
+        revealImmediateChildren(of: node.url, prefetchNextLevel: true)
     }
 
     /// Enters `node` as the current folder.
@@ -268,7 +279,19 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
-        revealImmediateChildren(of: url)
+        revealImmediateChildren(of: url, prefetchNextLevel: true)
+    }
+
+    /// Re-lists the open folder and prefetches one extra level.
+    func refreshCurrentFolder() {
+        listedFolders.remove(currentURL)
+        for url in nested {
+            listedFolders.remove(url)
+        }
+        revealImmediateChildren(of: currentURL, prefetchNextLevel: true, force: true)
+        for url in nested {
+            revealImmediateChildren(of: url, prefetchNextLevel: false, force: true)
+        }
     }
 
     /// Moves up one folder.
@@ -286,7 +309,7 @@ final class AppState {
             listOpen = listOpen.filter { !isUnder($0, parent: url) }
         } else {
             listOpen.insert(url)
-            revealImmediateChildren(of: url)
+            revealImmediateChildren(of: url, prefetchNextLevel: true)
         }
     }
 
@@ -384,6 +407,7 @@ final class AppState {
             }
             if currentURL == HestiaURLs.volumes, viewMode == .map, let primary = primaryVolumeURL {
                 currentURL = primary
+                revealImmediateChildren(of: primary, prefetchNextLevel: true)
             }
         case .node(let draft):
             upsert(makeFileNode(from: draft), parent: draft.parentURL)
@@ -400,23 +424,63 @@ final class AppState {
         }
     }
 
-    /// Lists files and folders in `url` so nest/enter is not an empty tile
-    /// while the background walk is still elsewhere. The walk only emits
-    /// folders, so a Downloads full of files looked like it was loading forever.
-    private func revealImmediateChildren(of url: URL) {
+    /// Lists files and folders in `url`. When `prefetchNextLevel` is true,
+    /// each child folder is listed in the background so the next click is ready.
+    private func revealImmediateChildren(
+        of url: URL,
+        prefetchNextLevel: Bool,
+        force: Bool = false
+    ) {
         if url == HestiaURLs.volumes { return }
+        if !force, listedFolders.contains(url) {
+            if prefetchNextLevel {
+                prefetchChildFolders(of: url)
+            }
+            return
+        }
+        listingFolders.insert(url)
+        publishTree()
         let generation = scanGeneration
-        Task.detached { [weak self] in
-            let (drafts, _) = DirectoryWalk.listImmediate(url: url)
-            await self?.applyListedChildren(drafts, parent: url, generation: generation)
+        let shouldPrefetch = prefetchNextLevel
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let listing = DirectoryWalk.listImmediate(url: url)
+            await self?.applyListing(listing, parent: url, generation: generation, prefetchNextLevel: shouldPrefetch)
         }
     }
 
-    /// Merges a cheap directory listing into the tree on the main actor.
-    private func applyListedChildren(_ drafts: [NodeDraft], parent: URL, generation: Int) {
+    /// Merges a capped directory listing into the tree on the main actor.
+    private func applyListing(
+        _ listing: ImmediateListing,
+        parent: URL,
+        generation: Int,
+        prefetchNextLevel: Bool
+    ) {
         guard generation == scanGeneration else { return }
-        for draft in drafts {
-            upsert(makeFileNode(from: draft), parent: draft.parentURL ?? parent)
+        for draft in listing.nodes {
+            upsert(makeFileNode(from: draft), parent: draft.parentURL ?? parent, publishes: false)
+        }
+        if !listing.overflow.isEmpty {
+            let leftovers = listing.overflow.map { makeFileNode(from: $0) }
+            let rollup = FileNode.makeRollup(named: "other", parent: parent, nodes: leftovers)
+            remember(rollup)
+            upsert(rollup, parent: parent, publishes: false)
+        }
+        listedFolders.insert(parent)
+        listingFolders.remove(parent)
+        publishTree()
+        if prefetchNextLevel {
+            prefetchChildFolders(of: parent)
+        }
+    }
+
+    /// Lists each visible child folder once, without going deeper.
+    private func prefetchChildFolders(of url: URL) {
+        let folders = children(of: url).filter { $0.isDirectory && !$0.isRollup }
+        for folder in folders.prefix(32) {
+            if listedFolders.contains(folder.url) || listingFolders.contains(folder.url) {
+                continue
+            }
+            revealImmediateChildren(of: folder.url, prefetchNextLevel: false)
         }
     }
 
@@ -450,7 +514,7 @@ final class AppState {
     }
 
     /// Inserts or updates `node` under `parent`.
-    private func upsert(_ node: FileNode, parent: URL?) {
+    private func upsert(_ node: FileNode, parent: URL?, publishes: Bool = true) {
         var stored = node
         if let old = nodes[node.url] {
             if stored.size == 0, old.size > 0 { stored.size = old.size }
@@ -469,6 +533,7 @@ final class AppState {
                 addedChild = true
             }
         }
+        guard publishes else { return }
         // New tiles must show immediately. Size-only updates stay throttled so
         // a deep walk cannot flood SwiftUI.
         if isNew || addedChild {

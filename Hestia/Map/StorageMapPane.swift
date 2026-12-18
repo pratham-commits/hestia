@@ -26,6 +26,11 @@ struct StorageMapPane: View {
                     .font(Hearth.title(28, display: true))
                     .foregroundStyle(Hearth.text(dark: dark))
                 Spacer()
+                Button("Refresh") { state.refreshCurrentFolder() }
+                    .buttonStyle(.plain)
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.ember(dark: dark))
+                    .padding(.trailing, 10)
                 viewToggle(dark: dark)
                 Text(totalCopy(node))
                     .font(Hearth.ui(13))
@@ -43,7 +48,12 @@ struct StorageMapPane: View {
                     .padding(.bottom, 12)
             }
 
-            if state.scanPhase == .scanning {
+            if state.isListingCurrent, state.children(of: state.currentURL).isEmpty {
+                Text("Reading folder…")
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.muted(dark: dark))
+                    .padding(.bottom, 8)
+            } else if state.scanPhase == .scanning {
                 Text("Scanning…")
                     .font(Hearth.ui(12))
                     .foregroundStyle(Hearth.muted(dark: dark))
