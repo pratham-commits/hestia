@@ -92,6 +92,8 @@ final class AppState {
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var lastPublish = Date.distantPast
     @ObservationIgnored private var scanGeneration = 0
+    /// Whether the in-flight walk started with Full Disk Access already on.
+    @ObservationIgnored private var scanBeganWithFullDiskAccess = false
 
     /// Creates idle state and checks Full Disk Access.
     init() {
@@ -111,7 +113,7 @@ final class AppState {
 
     /// Whether totals must not be presented as a finished map.
     var isScanPartial: Bool {
-        !hasFullDiskAccess || scanPhase == .incomplete || !skipped.isEmpty
+        !hasFullDiskAccess || !scanBeganWithFullDiskAccess || scanPhase == .incomplete
     }
 
     /// Internal volume, or the first volume if none is marked internal.
@@ -141,15 +143,13 @@ final class AppState {
         return nodes[url]
     }
 
-    /// Rechecks Full Disk Access and starts a fresh scan when it was just granted.
+    /// Rechecks Full Disk Access. A grant on this process never turns back off,
+    /// and we do not wipe the map the user is looking at.
     func refreshFullDiskAccess() {
-        let granted = FullDiskAccess.isGranted()
-        let wasOff = !hasFullDiskAccess
-        hasFullDiskAccess = granted
-        if granted && wasOff {
-            rememberFullDiskAccessSetup()
-            startScan(force: true)
-        }
+        guard !hasFullDiskAccess else { return }
+        guard FullDiskAccess.isGranted() else { return }
+        hasFullDiskAccess = true
+        rememberFullDiskAccessSetup()
     }
 
     /// Dismisses the gate and walks what the process can already read.
@@ -188,6 +188,7 @@ final class AppState {
         listOpen = []
         selectedURL = nil
         scanPhase = .scanning
+        scanBeganWithFullDiskAccess = hasFullDiskAccess
         scanGeneration += 1
         let generation = scanGeneration
         treeRevision += 1
@@ -213,6 +214,7 @@ final class AppState {
         scanPhase = .complete
         dismissedFDAGate = true
         hasFullDiskAccess = true
+        scanBeganWithFullDiskAccess = true
         add(root, parent: nil)
         currentURL = root.url
         treeRevision += 1
@@ -237,6 +239,7 @@ final class AppState {
         selectedURL = node.url
         guard node.isDirectory else { return }
         nested.insert(node.url)
+        revealImmediateChildren(of: node.url)
     }
 
     /// Enters `node` as the current folder.
@@ -265,6 +268,7 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
+        revealImmediateChildren(of: url)
     }
 
     /// Moves up one folder.
@@ -282,6 +286,7 @@ final class AppState {
             listOpen = listOpen.filter { !isUnder($0, parent: url) }
         } else {
             listOpen.insert(url)
+            revealImmediateChildren(of: url)
         }
     }
 
@@ -392,6 +397,26 @@ final class AppState {
         case .finished(let isPartial):
             scanPhase = isPartial || !hasFullDiskAccess ? .incomplete : .complete
             publishTree()
+        }
+    }
+
+    /// Lists files and folders in `url` so nest/enter is not an empty tile
+    /// while the background walk is still elsewhere. The walk only emits
+    /// folders, so a Downloads full of files looked like it was loading forever.
+    private func revealImmediateChildren(of url: URL) {
+        if url == HestiaURLs.volumes { return }
+        let generation = scanGeneration
+        Task.detached { [weak self] in
+            let (drafts, _) = DirectoryWalk.listImmediate(url: url)
+            await self?.applyListedChildren(drafts, parent: url, generation: generation)
+        }
+    }
+
+    /// Merges a cheap directory listing into the tree on the main actor.
+    private func applyListedChildren(_ drafts: [NodeDraft], parent: URL, generation: Int) {
+        guard generation == scanGeneration else { return }
+        for draft in drafts {
+            upsert(makeFileNode(from: draft), parent: draft.parentURL ?? parent)
         }
     }
 

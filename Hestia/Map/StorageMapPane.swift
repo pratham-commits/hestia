@@ -157,7 +157,7 @@ struct StorageMapPane: View {
 
     private func partialBanner(dark: Bool) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Scan incomplete. If you already turned Full Disk Access on, quit and reopen this app — the grant does not apply to a copy that was already running. Do not toggle the switch again.")
+            Text(partialBannerCopy)
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.text(dark: dark))
             Spacer()
@@ -176,5 +176,12 @@ struct StorageMapPane: View {
                 .stroke(Hearth.permanent(dark: dark).opacity(0.45), lineWidth: 1)
         )
         .padding(.bottom, 12)
+    }
+
+    private var partialBannerCopy: String {
+        if state.hasFullDiskAccess {
+            return "This scan started before Full Disk Access was on. Relaunch once to include Mail and other protected folders."
+        }
+        return "Protected folders are omitted until Full Disk Access is on. Grant it, then relaunch once."
     }
 }
