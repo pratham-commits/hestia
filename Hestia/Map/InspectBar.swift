@@ -1,8 +1,9 @@
 // Path and size for the selected tile. Milestone 1 is read-only: no Trash.
 // Swift note: this view only *shows* data. It never deletes.
 
-import SwiftUI
+internal import SwiftUI
 
+/// Selected tile or row: name, size, path. Read only.
 struct InspectBar: View {
     var node: FileNode?
     var dark: Bool

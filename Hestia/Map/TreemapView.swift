@@ -2,8 +2,9 @@
 // Swift note: `NSViewRepresentable` is the bridge. SwiftUI owns the window;
 // this type plants our NSView inside it and copies state across.
 
-import SwiftUI
+internal import SwiftUI
 
+/// SwiftUI host for `TreemapNSView`.
 struct TreemapView: NSViewRepresentable {
     var nodes: [FileNode]
     var nested: Set<URL>

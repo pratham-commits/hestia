@@ -1,0 +1,254 @@
+// Headless click-through of map packing and nest/enter/back.
+// Run: build/Hestia.app/Contents/MacOS/Hestia --self-test
+// Swift note: this talks to the same NSView the window uses, without needing
+// macOS Accessibility permission to drive the GUI.
+
+internal import AppKit
+internal import Foundation
+
+/// Headless map packing and click-through checks.
+enum LayoutSelfTest {
+    /// PNG dump folder for visual packing checks.
+    static let dumpDirectory = "/tmp/hestia-self-test"
+
+    @MainActor
+    static func runIfNeeded() {
+        guard CommandLine.arguments.contains("--self-test") else { return }
+        let ok = run()
+        fputs(ok ? "self-test passed\n" : "self-test failed\n", ok ? stdout : stderr)
+        exit(ok ? 0 : 1)
+    }
+
+    @MainActor
+    static func run() -> Bool {
+        _ = NSApplication.shared
+        try? FileManager.default.createDirectory(
+            atPath: dumpDirectory,
+            withIntermediateDirectories: true
+        )
+        var failed = 0
+        failed += check("huge Users plus tiny Shared", usersShared())
+        failed += check("nested children stay inside parent tile", nestInside())
+        failed += check("outer tiles still fit after nest", nestKeepsViewport())
+        failed += check("single click nests, does not enter", clickNests())
+        failed += check("double click header enters", clickEnters())
+        failed += check("minus collapses nest", clickMinus())
+        failed += check("enter then back via AppState", enterAndBack())
+        failed += check("list expand does not enter", listExpandStays())
+        failed += check("eight tiny siblings stay labeled", manyTinySiblings())
+        return failed == 0
+    }
+
+    private static func check(_ name: String, _ ok: Bool) -> Int {
+        fputs((ok ? "ok  " : "FAIL  ") + name + "\n", ok ? stdout : stderr)
+        return ok ? 0 : 1
+    }
+
+    // MARK: Fixture — same shape as the mockup that exposed 2px slivers.
+
+    static func fixture() -> FileNode {
+        let shared = file("Shared", "/Users/Shared", 600_000_000, .folder)
+        let pratham = file("pratham", "/Users/pratham", 247_400_000_000, .folder, [
+            file("Library", "/Users/pratham/Library", 86_000_000_000, .folder, [
+                file("Caches", "/Users/pratham/Library/Caches", 28_000_000_000, .folder),
+                file("Application Support", "/Users/pratham/Library/Application Support", 22_000_000_000, .folder),
+            ]),
+            file("Downloads", "/Users/pratham/Downloads", 28_000_000_000, .folder, [
+                file("Xcode_16.2.xip", "/Users/pratham/Downloads/Xcode_16.2.xip", 7_210_000_000, .file),
+            ]),
+        ])
+        let users = file("Users", "/Users", 248_000_000_000, .folder, [pratham, shared])
+        let apps = file("Applications", "/Applications", 92_000_000_000, .folder)
+        let system = file("System", "/System", 22_000_000_000, .folder)
+        return file("Macintosh HD", "/", 412_000_000_000, .volume, [users, apps, system])
+    }
+
+    private static func file(
+        _ name: String,
+        _ path: String,
+        _ size: Int64,
+        _ kind: NodeKind,
+        _ children: [FileNode] = []
+    ) -> FileNode {
+        FileNode(
+            url: URL(fileURLWithPath: path),
+            name: name,
+            size: size,
+            logicalSize: size,
+            usesPhysicalSize: true,
+            kind: kind,
+            capacity: kind == .volume ? 512_000_000_000 : nil,
+            available: nil,
+            isInternal: true,
+            isReadable: true,
+            isRollup: false,
+            children: children
+        )
+    }
+
+    private static func lookup(_ url: URL, in node: FileNode) -> FileNode? {
+        if node.url == url { return node }
+        for child in node.children {
+            if let hit = lookup(url, in: child) { return hit }
+        }
+        return nil
+    }
+
+    private static func childrenOf(_ root: FileNode) -> (URL) -> [FileNode] {
+        { url in lookup(url, in: root)?.children ?? [] }
+    }
+
+    private static func makeView(
+        root: FileNode,
+        nested: Set<URL> = [],
+        size: CGSize = CGSize(width: 800, height: 500)
+    ) -> TreemapNSView {
+        let view = TreemapNSView(frame: NSRect(origin: .zero, size: size))
+        view.sourceNodes = root.children
+        view.parentURL = root.url
+        view.nested = nested
+        view.childrenOf = childrenOf(root)
+        view.relayout()
+        return view
+    }
+
+    private static func fits(_ tiles: [TreemapNSView.Tile], in bounds: CGRect, nestedMin: Bool) -> Bool {
+        for tile in tiles {
+            if tile.frame.maxX > bounds.maxX + 0.6 || tile.frame.maxY > bounds.maxY + 0.6 { return false }
+            if tile.frame.minX < bounds.minX - 0.6 || tile.frame.minY < bounds.minY - 0.6 { return false }
+            let minW = nestedMin ? 8 : TreemapPacker.floorWidth - 4
+            let minH = nestedMin ? 8 : TreemapPacker.floorHeight - 4
+            if tile.frame.width < minW || tile.frame.height < minH { return false }
+            let childBounds = tile.nest == .zero ? tile.frame : tile.nest
+            if !fits(tile.children, in: childBounds, nestedMin: true) { return false }
+        }
+        return true
+    }
+
+    private static func dump(_ view: TreemapNSView, name: String) {
+        view.layoutSubtreeIfNeeded()
+        view.display()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let url = URL(fileURLWithPath: dumpDirectory).appendingPathComponent(name)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    private static func usersShared() -> Bool {
+        let root = fixture()
+        let outer = makeView(root: root)
+        dump(outer, name: "map-macintosh-hd.png")
+        guard let users = lookup(URL(fileURLWithPath: "/Users"), in: root) else { return false }
+        let view = makeView(root: users)
+        dump(view, name: "map-users-shared.png")
+        guard let shared = view.tiles.first(where: { $0.node.name == "Shared" }) else { return false }
+        guard let pratham = view.tiles.first(where: { $0.node.name == "pratham" }) else { return false }
+        return shared.frame.width >= TreemapPacker.floorWidth - 4
+            && shared.frame.height >= TreemapPacker.floorHeight - 4
+            && pratham.frame.width * pratham.frame.height > shared.frame.width * shared.frame.height * 4
+            && fits(view.tiles, in: view.bounds, nestedMin: false)
+    }
+
+    private static func nestInside() -> Bool {
+        let root = fixture()
+        let usersURL = URL(fileURLWithPath: "/Users")
+        let view = makeView(root: root, nested: [usersURL])
+        dump(view, name: "map-users-nested.png")
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        guard users.expanded, !users.children.isEmpty else { return false }
+        for child in users.children {
+            let nest = users.nest.insetBy(dx: -1, dy: -1)
+            if !nest.contains(child.frame) { return false }
+            if child.frame.width < 8 || child.frame.height < 8 { return false }
+        }
+        return true
+    }
+
+    private static func nestKeepsViewport() -> Bool {
+        let root = fixture()
+        let view = makeView(root: root, nested: [URL(fileURLWithPath: "/Users")])
+        return fits(view.tiles, in: view.bounds, nestedMin: false)
+    }
+
+    private static func clickNests() -> Bool {
+        let root = fixture()
+        let view = makeView(root: root)
+        var nestedURL: URL?
+        var enteredURL: URL?
+        view.onNest = { nestedURL = $0.url }
+        view.onEnter = { enteredURL = $0.url }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        let point = CGPoint(x: users.frame.midX, y: users.frame.midY)
+        view.handleClick(at: point, clickCount: 1)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        return nestedURL?.path == "/Users" && enteredURL == nil
+    }
+
+    private static func clickEnters() -> Bool {
+        let root = fixture()
+        let usersURL = URL(fileURLWithPath: "/Users")
+        let view = makeView(root: root, nested: [usersURL])
+        var enteredURL: URL?
+        view.onEnter = { enteredURL = $0.url }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        let point = CGPoint(x: users.header.midX, y: users.header.midY)
+        view.handleClick(at: point, clickCount: 2)
+        return enteredURL?.path == "/Users"
+    }
+
+    private static func clickMinus() -> Bool {
+        let root = fixture()
+        let usersURL = URL(fileURLWithPath: "/Users")
+        let view = makeView(root: root, nested: [usersURL])
+        var collapsed: URL?
+        view.onCollapse = { collapsed = $0 }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        view.handleClick(at: CGPoint(x: users.minus.midX, y: users.minus.midY), clickCount: 1)
+        return collapsed?.path == "/Users"
+    }
+
+    @MainActor
+    private static func enterAndBack() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        guard let users = state.children(of: state.currentURL).first(where: { $0.name == "Users" }) else {
+            return false
+        }
+        let start = state.currentURL
+        state.nest(users)
+        let stillThere = state.currentURL == start && state.nested.contains(users.url)
+        state.enter(users)
+        let wentIn = state.currentURL == users.url && state.nested.isEmpty
+        state.goBack()
+        return stillThere && wentIn && (state.currentURL == start)
+    }
+
+    @MainActor
+    private static func listExpandStays() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.setView(.list)
+        let start = state.currentURL
+        guard let users = state.children(of: start).first(where: { $0.name == "Users" }) else {
+            return false
+        }
+        state.toggleListExpansion(of: users.url)
+        var ok = state.currentURL == start && state.listOpen.contains(users.url)
+        state.enter(users)
+        ok = ok && state.currentURL == users.url
+        state.goBack()
+        return ok && state.currentURL == start
+    }
+
+    private static func manyTinySiblings() -> Bool {
+        let tiny = (0..<8).map { i in
+            file("tiny-\(i)", "/tiny-\(i)", Int64(100_000 + i), .folder)
+        }
+        let huge = file("huge", "/huge", 200_000_000_000, .folder)
+        let root = file("disk", "/", 201_000_000_000, .volume, [huge] + tiny)
+        let view = makeView(root: root)
+        dump(view, name: "map-huge-plus-tinies.png")
+        guard view.tiles.count == 9 else { return false }
+        return fits(view.tiles, in: view.bounds, nestedMin: false)
+    }
+}

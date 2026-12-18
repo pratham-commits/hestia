@@ -16,14 +16,18 @@
 // Swift note: `CGRect` is a rectangle (x, y, width, height). We use a top-left
 // origin because the AppKit view is flipped to match SwiftUI.
 
-import CoreGraphics
-import Foundation
+internal import CoreGraphics
+internal import Foundation
 
+/// One packed rectangle, indexed into the caller's size list.
 struct PackedTile: Equatable, Sendable {
+    /// Index in the sizes array passed to `pack`.
     var index: Int
+    /// Tile rectangle in the packer's coordinate space.
     var frame: CGRect
 }
 
+/// Squarified treemap with a minimum width and height per tile.
 struct TreemapPacker: Sendable {
     /// Enough for a 13pt name and a 12pt size, matching the mockup.
     static let minTileWidth: CGFloat = 118
@@ -277,18 +281,9 @@ struct TreemapPacker: Sendable {
             minWidth: minWidth,
             minHeight: minHeight
         )
-        let mainSquarify = squarify(areas: mainAreas, bounds: mainBounds)
-        let mainFrames: [CGRect]
-        if isValid(mainSquarify, bounds: mainBounds, minWidth: minWidth, minHeight: minHeight) {
-            mainFrames = mainSquarify
-        } else {
-            mainFrames = rowPack(
-                sizes: mainSizes,
-                bounds: mainBounds,
-                minWidth: minWidth,
-                minHeight: minHeight
-            )
-        }
+        // Do not accept a row-pack of huge+tiny as "good enough". Keep moving
+        // slivers into the strip until squarify of the rest is clean.
+        let mainFrames = squarify(areas: mainAreas, bounds: mainBounds)
         guard isValid(mainFrames, bounds: mainBounds, minWidth: minWidth, minHeight: minHeight) else {
             return nil
         }

@@ -3,10 +3,11 @@
 // Swift note: we flatten the open rows into one array so SwiftUI does not
 // have to recurse into `some View` (that makes the compiler give up).
 
-import SwiftUI
+internal import SwiftUI
 
+/// Finder-style outline of the current folder.
 struct StorageListView: View {
-    @EnvironmentObject var state: AppState
+    @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -27,7 +28,7 @@ struct StorageListView: View {
                         selected: state.selectedURL == row.node.url,
                         expanded: state.listOpen.contains(row.node.url),
                         dark: dark,
-                        onSingle: { state.toggleListRow(row.node.url) },
+                        onSingle: { state.toggleListExpansion(of: row.node.url) },
                         onDouble: { if row.node.isDirectory { state.enter(row.node) } }
                     )
                 }
@@ -43,7 +44,7 @@ struct StorageListView: View {
     private func flattened(parent: URL, depth: Int) -> [OutlineRow] {
         var out: [OutlineRow] = []
         let kids: [FileNode]
-        if let rollup = state.nodes[parent], rollup.isRollup {
+        if let rollup = state.node(at: parent), rollup.isRollup {
             kids = rollup.children
         } else {
             kids = state.children(of: parent)

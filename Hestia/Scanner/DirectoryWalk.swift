@@ -2,22 +2,35 @@
 // Swift note: `async` means this function can pause while the disk is busy,
 // so the window thread is never stuck inside `readdir`.
 
-import Foundation
+internal import Foundation
 
+/// One path measured during a walk, before it becomes a `FileNode`.
 struct NodeDraft: Sendable, Hashable {
+    /// Absolute path.
     var url: URL
+    /// Parent folder, or `nil` at a volume root.
     var parentURL: URL?
+    /// Display name.
     var name: String
+    /// On-disk size when known.
     var size: Int64
+    /// Catalog size.
     var logicalSize: Int64
+    /// Whether `size` came from allocated size.
     var usesPhysical: Bool
+    /// Volume, folder, or file.
     var kind: NodeKind
+    /// Volume capacity when this draft is a volume.
     var capacity: Int64?
+    /// Remaining volume space when this draft is a volume.
     var available: Int64?
+    /// Whether this is the internal system disk.
     var isInternal: Bool
+    /// Whether the process can read this path.
     var isReadable: Bool
 }
 
+/// Recursive folder walk used by `DiskScanner`.
 enum DirectoryWalk {
     /// Names we never enter. These are system bookkeeping, not user files.
     static let skipNames: Set<String> = [
@@ -32,8 +45,11 @@ enum DirectoryWalk {
         ".vol",
     ]
 
-    /// Measure `url` and every folder under it. `emit` is called for each
-    /// directory when its size is known (children first, then the parent).
+    /// Measures `url` and every folder under it.
+    ///
+    /// `emit` is called for each directory when its size is known (children first, then the parent).
+    ///
+    /// - Throws: `CancellationError` when the task or cancel flag stops the walk.
     static func measure(
         url: URL,
         parent: URL?,
@@ -42,8 +58,8 @@ enum DirectoryWalk {
         gate: WalkGate,
         shouldCancel: @escaping @Sendable () -> Bool,
         emit: @escaping @Sendable (NodeDraft) async -> Void
-    ) async -> (node: NodeDraft, skipped: [SkippedPath]) {
-        await walk(
+    ) async throws -> (node: NodeDraft, skipped: [SkippedPath]) {
+        try await walk(
             url: url,
             parent: parent,
             volumeRoot: volumeRoot,
@@ -64,9 +80,10 @@ enum DirectoryWalk {
         gate: WalkGate,
         shouldCancel: @escaping @Sendable () -> Bool,
         emit: @escaping @Sendable (NodeDraft) async -> Void
-    ) async -> (node: NodeDraft, skipped: [SkippedPath]) {
+    ) async throws -> (node: NodeDraft, skipped: [SkippedPath]) {
+        try Task.checkCancellation()
         if shouldCancel() {
-            return (blank(url, parent: parent, kind: kind, readable: false), [])
+            throw CancellationError()
         }
 
         let keys: Set<URLResourceKey> = resourceKeys
@@ -133,7 +150,8 @@ enum DirectoryWalk {
         var dirs: [URL] = []
 
         for child in children {
-            if shouldCancel() { break }
+            try Task.checkCancellation()
+            if shouldCancel() { throw CancellationError() }
             let name = child.lastPathComponent
             if skipNames.contains(name) { continue }
             if depth == 0 && (name == "Volumes" || name == "dev" || name == "cores") { continue }
@@ -155,28 +173,34 @@ enum DirectoryWalk {
             }
         }
 
-        let dirResults: [(NodeDraft, [SkippedPath])] = await withTaskGroup(
+        let dirResults: [(NodeDraft, [SkippedPath])] = try await withThrowingTaskGroup(
             of: (NodeDraft, [SkippedPath]).self
         ) { group in
             for dir in dirs {
                 group.addTask {
+                    try Task.checkCancellation()
                     await gate.enter()
-                    let result = await walk(
-                        url: dir,
-                        parent: url,
-                        volumeRoot: volumeRoot,
-                        kind: .folder,
-                        depth: depth + 1,
-                        gate: gate,
-                        shouldCancel: shouldCancel,
-                        emit: emit
-                    )
-                    await gate.leave()
-                    return result
+                    do {
+                        let result = try await walk(
+                            url: dir,
+                            parent: url,
+                            volumeRoot: volumeRoot,
+                            kind: .folder,
+                            depth: depth + 1,
+                            gate: gate,
+                            shouldCancel: shouldCancel,
+                            emit: emit
+                        )
+                        await gate.leave()
+                        return result
+                    } catch {
+                        await gate.leave()
+                        throw error
+                    }
                 }
             }
             var collected: [(NodeDraft, [SkippedPath])] = []
-            for await result in group {
+            for try await result in group {
                 collected.append(result)
             }
             return collected
@@ -316,8 +340,10 @@ actor WalkGate {
     private let limit: Int
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
+    /// Creates a gate that allows `limit` concurrent walks.
     init(limit: Int) { self.limit = limit }
 
+    /// Waits until a slot is free, then takes it.
     func enter() async {
         if running >= limit {
             await withCheckedContinuation { waiters.append($0) }
@@ -325,6 +351,7 @@ actor WalkGate {
         running += 1
     }
 
+    /// Releases a slot.
     func leave() {
         running -= 1
         if running < limit, !waiters.isEmpty {

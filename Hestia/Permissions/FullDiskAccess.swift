@@ -3,10 +3,12 @@
 // FDA is off.
 // Swift note: `enum` here is a namespace for a couple of functions.
 
-import AppKit
-import Foundation
+internal import AppKit
+internal import Foundation
 
+/// Full Disk Access via canary reads. There is no public FDA API.
 enum FullDiskAccess {
+    /// Whether a known protected path is readable.
     static func isGranted() -> Bool {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let canaries = [

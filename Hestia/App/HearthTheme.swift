@@ -1,9 +1,10 @@
 // Hearth colors, type, and window chrome.
 // Swift note: an `enum` with no cases is just a namespace. You never make a Hearth value.
 
-import SwiftUI
-import AppKit
+internal import SwiftUI
+internal import AppKit
 
+/// Plaster, ember, sage, and type for the window.
 enum Hearth {
     // Plaster (light) and pit (dark). Hex values are locked in docs/design.md.
     static let plaster = Color(hex: 0xF3EDE3)

@@ -1,16 +1,23 @@
 // App entry. `@main` is where macOS starts Hestia.
 // Swift note: `App` is the SwiftUI application type. `WindowGroup` opens the window.
 
-import SwiftUI
+internal import SwiftUI
 
+/// Hestia application.
 @main
 struct HestiaApp: App {
-    @StateObject private var state = AppState()
+    /// Runs the headless self-test when launched with `--self-test`.
+    init() {
+        LayoutSelfTest.runIfNeeded()
+    }
+
+    /// Window state. `@State` owns an `@Observable` model.
+    @State private var state = AppState()
 
     var body: some Scene {
         WindowGroup {
             RootView()
-                .environmentObject(state)
+                .environment(state)
                 .frame(minWidth: 880, minHeight: 560)
         }
         .windowStyle(.automatic)

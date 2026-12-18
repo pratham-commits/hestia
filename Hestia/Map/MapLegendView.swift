@@ -1,7 +1,8 @@
 // One row of clay-chip swatches under the map. Not a stack of widgets.
 
-import SwiftUI
+internal import SwiftUI
 
+/// Clay-chip swatches under the map.
 struct MapLegendView: View {
     var dark: Bool
 

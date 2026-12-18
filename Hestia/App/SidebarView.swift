@@ -1,10 +1,11 @@
 // Left job list. Storage map is the only live job in milestone 1.
 // Swift note: `ForEach` walks a collection and makes a view per item.
 
-import SwiftUI
+internal import SwiftUI
 
+/// Left job list. Storage map is the only live job in milestone 1.
 struct SidebarView: View {
-    @EnvironmentObject var state: AppState
+    @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -16,7 +17,7 @@ struct SidebarView: View {
                     Text("Hestia")
                         .font(Hearth.title(16))
                         .foregroundStyle(Hearth.text(dark: dark))
-                    Text(state.primaryVolumeURL.flatMap { state.nodes[$0]?.name } ?? "Macintosh HD")
+                    Text(state.primaryVolumeURL.flatMap { state.node(at: $0)?.name } ?? "Macintosh HD")
                         .font(Hearth.ui(11))
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }

@@ -1,8 +1,9 @@
 // Sidebar jobs that are not in milestone 1. Visible, not implemented.
 // Swift note: we still draw the section so the shell matches the design.
 
-import SwiftUI
+internal import SwiftUI
 
+/// Placeholder for jobs that are not in this milestone.
 struct JobPlaceholderView: View {
     var job: JobSection
     @Environment(\.colorScheme) private var scheme

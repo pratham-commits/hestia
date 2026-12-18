@@ -1,8 +1,9 @@
 // Folder vs file outline glyphs used on map tiles and list rows.
 // Swift note: a `View` is a piece of UI. This one picks the shrine folder or file mark.
 
-import SwiftUI
+internal import SwiftUI
 
+/// Folder or file outline mark for tiles and list rows.
 struct KindGlyph: View {
     var isFile: Bool
     var size: CGFloat = 13
@@ -13,6 +14,7 @@ struct KindGlyph: View {
     }
 }
 
+/// Whether a node should draw as a file glyph.
 enum NodeKindStyle {
     /// Packages (.app) and names with a file extension count as files.
     static func isFile(_ node: FileNode) -> Bool {

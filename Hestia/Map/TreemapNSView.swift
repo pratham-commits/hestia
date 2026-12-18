@@ -3,9 +3,11 @@
 // Swift note: `NSView` is the AppKit building block. `isFlipped = true` puts
 // (0,0) at the top-left, same as SwiftUI.
 
-import AppKit
+internal import AppKit
 
+/// AppKit view that draws packed tiles and handles nest / enter clicks.
 final class TreemapNSView: NSView {
+    /// One on-screen tile, possibly with nested children.
     struct Tile {
         var node: FileNode
         var frame: CGRect
@@ -89,6 +91,11 @@ final class TreemapNSView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
+        handleClick(at: point, clickCount: event.clickCount)
+    }
+
+    /// View-local point. Tests call this so they do not have to build an NSEvent.
+    func handleClick(at point: CGPoint, clickCount: Int) {
         guard let hit = hitDetail(at: point, in: tiles) else { return }
 
         if hit.inMinus {
@@ -97,7 +104,7 @@ final class TreemapNSView: NSView {
             return
         }
 
-        if event.clickCount >= 2 {
+        if clickCount >= 2 {
             clickWork?.cancel()
             clickWork = nil
             if hit.tile.expanded, hit.inHeader {
@@ -242,11 +249,14 @@ final class TreemapNSView: NSView {
             x += 18
         }
         let textRect = CGRect(x: x, y: rect.minY, width: max(0, rect.maxX - x), height: rect.height)
-        let font: NSFont = serif
-            ? NSFont(name: "New York", size: size)
-                ?? NSFont(name: ".NewYork-Regular", size: size)
-                ?? NSFont.systemFont(ofSize: size)
-            : NSFont.systemFont(ofSize: size)
+        // Ask the system for New York via the serif design. Do not request the
+        // private ".NewYork-Regular" name — CoreText will substitute Times.
+        let font: NSFont
+        if serif, let serifDescriptor = NSFont.systemFont(ofSize: size).fontDescriptor.withDesign(.serif) {
+            font = NSFont(descriptor: serifDescriptor, size: size) ?? NSFont.systemFont(ofSize: size)
+        } else {
+            font = NSFont.systemFont(ofSize: size)
+        }
         let para = NSMutableParagraphStyle()
         para.lineBreakMode = .byTruncatingTail
         para.alignment = align
@@ -283,9 +293,12 @@ final class TreemapNSView: NSView {
     }
 }
 
+/// Turns nodes into nested `TreemapNSView.Tile` values.
 enum TreemapLayout {
+    /// Header band used when a tile is nested open.
     static let headerHeight: CGFloat = 28
 
+    /// Packs `nodes` into `bounds`, expanding URLs in `nested`.
     static func build(
         nodes: [FileNode],
         in bounds: CGRect,
@@ -301,7 +314,7 @@ enum TreemapLayout {
             let headCount = packed.tiles.count - 1
             let head = Array(sorted.prefix(headCount))
             let tail = Array(sorted.dropFirst(headCount))
-            visible = head + [FileNode.rollup(named: "other", parent: parentURL, nodes: tail)]
+            visible = head + [FileNode.makeRollup(named: "other", parent: parentURL, nodes: tail)]
         } else {
             visible = sorted
         }

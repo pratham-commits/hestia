@@ -1,8 +1,8 @@
 // Command-line checks for map packing. Run with scripts/test-packer.sh.
 // Swift note: `@main` means "start here" when this file is the program entry.
 
-import CoreGraphics
-import Foundation
+internal import CoreGraphics
+internal import Foundation
 
 @main
 enum PackerTests {

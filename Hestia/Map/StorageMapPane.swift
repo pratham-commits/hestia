@@ -1,10 +1,11 @@
 // Storage job: Map | List, back, crumbs, and the incomplete-scan banner.
-// Swift note: `@EnvironmentObject` is shared AppState injected at the window root.
+// Swift note: `@Environment(AppState.self)` is the shared window state.
 
-import SwiftUI
+internal import SwiftUI
 
+/// Storage job: Map | List, crumbs, inspect bar, and incomplete-scan banner.
 struct StorageMapPane: View {
-    @EnvironmentObject var state: AppState
+    @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -33,7 +34,7 @@ struct StorageMapPane: View {
             }
             .padding(.bottom, 8)
 
-            if state.isPartial {
+            if state.isScanPartial {
                 partialBanner(dark: dark)
             } else if state.scanPhase == .complete, node?.kind == .volume {
                 completeCopy(node)
@@ -64,7 +65,7 @@ struct StorageMapPane: View {
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     InspectBar(
-                        node: state.selectedURL.flatMap { state.nodes[$0] },
+                        node: state.selectedURL.flatMap { state.node(at: $0) },
                         dark: dark
                     )
                     MapLegendView(dark: dark)
@@ -79,8 +80,8 @@ struct StorageMapPane: View {
     }
 
     private func crumbRow(dark: Bool) -> some View {
-        let crumbs = state.crumbs()
-        let canGoBack = state.parentURL(state.currentURL) != nil
+        let crumbs = state.breadcrumbs()
+        let canGoBack = state.parent(of: state.currentURL) != nil
         return HStack(spacing: 10) {
             if canGoBack {
                 Button("Back") { state.goBack() }

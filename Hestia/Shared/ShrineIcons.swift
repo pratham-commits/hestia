@@ -2,9 +2,10 @@
 // Swift note: we draw into a `CGContext` (a canvas). SwiftUI and AppKit both
 // wrap that canvas, so one drawing path serves the sidebar, tiles, and dock icon.
 
-import AppKit
-import SwiftUI
+internal import AppKit
+internal import SwiftUI
 
+/// Custom shrine glyph. Reed stroke, not SF Symbols.
 enum ShrineIcon: String, Sendable {
     case mark
     case tiles
@@ -17,8 +18,10 @@ enum ShrineIcon: String, Sendable {
     case file
     case plaque
 
+    /// Pixel size of the glyph's view box.
     var viewBox: CGFloat { self == .mark ? 32 : 24 }
 
+    /// Rasterized glyph at `size`.
     func image(size: CGFloat, color: NSColor, filled: Bool = true) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size))
         image.lockFocus()
@@ -30,6 +33,7 @@ enum ShrineIcon: String, Sendable {
         return image
     }
 
+    /// Draws the glyph into `ctx` at `size`.
     func draw(in ctx: CGContext, size: CGFloat, color: NSColor, filled: Bool) {
         let box = viewBox
         let scale = size / box
@@ -44,6 +48,32 @@ enum ShrineIcon: String, Sendable {
         ctx.setLineJoin(.round)
         paint(ctx, filled: filled)
         ctx.restoreGState()
+    }
+
+    /// Plaster rounded square with the ember hearth mark, for the dock.
+    static func makeAppIcon(pixelSize: Int) -> NSImage {
+        let size = CGFloat(max(pixelSize, 16))
+        let image = NSImage(size: NSSize(width: size, height: size))
+        image.lockFocus()
+        defer { image.unlockFocus() }
+        let plaster = NSColor.hearthHex(0xF3EDE3)
+        let ember = NSColor.hearthHex(0xC45C32)
+        plaster.setFill()
+        let inset = size * 0.04
+        let radius = size * 0.22
+        let rect = NSRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2)
+        NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+        let markSize = size * 0.62
+        let originX = (size - markSize) / 2
+        let originY = (size - markSize) / 2 + size * 0.02
+        NSGraphicsContext.current?.cgContext.saveGState()
+        NSGraphicsContext.current?.cgContext.translateBy(x: originX, y: originY)
+        if let ctx = NSGraphicsContext.current?.cgContext {
+            ShrineIcon.mark.draw(in: ctx, size: markSize, color: ember, filled: true)
+        }
+        NSGraphicsContext.current?.cgContext.restoreGState()
+        image.isTemplate = false
+        return image
     }
 
     private func paint(_ ctx: CGContext, filled: Bool) {
@@ -257,6 +287,7 @@ enum SVGPath {
     }
 }
 
+/// SwiftUI wrapper around a shrine glyph.
 struct ShrineImage: View {
     var icon: ShrineIcon
     var size: CGFloat

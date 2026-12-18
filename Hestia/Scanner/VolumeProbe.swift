@@ -2,20 +2,30 @@
 // Swift note: `FileManager` is how Swift talks to the disk. We ask it for volumes,
 // then read each volume's name, capacity, and whether it is internal.
 
-import Foundation
+internal import Foundation
 
+/// One mounted disk, before the file tree is walked.
 struct VolumeDraft: Sendable, Hashable {
+    /// Mount point.
     var url: URL
+    /// Localized volume name.
     var name: String
+    /// Total capacity in bytes.
     var capacity: Int64
+    /// Remaining space in bytes.
     var available: Int64
+    /// Capacity minus remaining space.
     var used: Int64 { max(0, capacity - available) }
+    /// Whether this is the internal system disk.
     var isInternal: Bool
+    /// Format description such as APFS.
     var fileSystem: String
 }
 
+/// Lists mounted disks without walking files.
 enum VolumeProbe {
-    static func list() -> [VolumeDraft] {
+    /// Mounted, browsable volumes, internal first.
+    static func mountedVolumes() -> [VolumeDraft] {
         let keys: [URLResourceKey] = [
             .volumeNameKey,
             .volumeLocalizedNameKey,

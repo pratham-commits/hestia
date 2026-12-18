@@ -1,16 +1,17 @@
 // Window root: FDA gate, or sidebar + the selected job.
 // Swift note: `NavigationSplitView` is the native sidebar-plus-detail layout.
 
-import AppKit
-import SwiftUI
+internal import AppKit
+internal import SwiftUI
 
+/// Root of the main window.
 struct RootView: View {
-    @EnvironmentObject var state: AppState
+    @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
-            if state.showFDAGate {
+            if state.isShowingFullDiskAccessGate {
                 FullDiskAccessGate()
             } else {
                 NavigationSplitView {
@@ -27,14 +28,14 @@ struct RootView: View {
             }
         }
         .background(Hearth.windowBackground(dark: scheme == .dark))
-        .onAppear {
-            state.refreshFDA()
-            if !state.showFDAGate, state.scanPhase == .idle {
+        .task {
+            state.refreshFullDiskAccess()
+            if !state.isShowingFullDiskAccessGate, state.scanPhase == .idle {
                 state.startScan()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            state.refreshFDA()
+            state.refreshFullDiskAccess()
         }
     }
 }

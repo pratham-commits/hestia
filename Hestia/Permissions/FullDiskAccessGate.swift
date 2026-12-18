@@ -2,10 +2,11 @@
 // behind a denial. The user may continue with a partial scan; the banner stays.
 // Swift note: a SwiftUI `View` is a description of UI, not a live window object.
 
-import SwiftUI
+internal import SwiftUI
 
+/// First-run Full Disk Access explanation. Never pretends a partial walk is complete.
 struct FullDiskAccessGate: View {
-    @EnvironmentObject var state: AppState
+    @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -70,6 +71,7 @@ struct FullDiskAccessGate: View {
     }
 }
 
+/// Filled ember button used on the Full Disk Access gate.
 struct EmberButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var scheme
 
