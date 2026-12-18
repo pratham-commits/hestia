@@ -81,6 +81,12 @@ final class AppState {
     var listOpen: Set<URL> = []
     /// Tile or row shown in the inspect bar.
     var selectedURL: URL?
+    /// Paths waiting on the Trash preview sheet. Nil when the sheet is closed.
+    var trashPreview: [TrashItem] = []
+    /// True while the deletion service is moving files.
+    var trashBusy = false
+    /// Failure copy shown on the preview sheet.
+    var trashError: String?
     /// Increments a few times per second while the scan fills the tree.
     ///
     /// - Complexity: O(1) to read. Views should read this so they refresh
@@ -377,6 +383,121 @@ final class AppState {
         listOpen = []
         selectedURL = nil
         revealImmediateChildren(of: url, prefetchNextLevel: true)
+    }
+
+    /// Whether the inspect bar may offer Move to Trash for `node`.
+    func canTrash(_ node: FileNode) -> Bool {
+        if node.isRollup { return false }
+        if node.kind == .volume { return false }
+        if node.url == HestiaURLs.volumes { return false }
+        if ProtectedPaths.isProtected(node.url) { return false }
+        return FileManager.default.fileExists(atPath: node.url.path)
+    }
+
+    /// Opens the preview sheet for one selected node.
+    func beginTrash(of node: FileNode) {
+        guard canTrash(node) else { return }
+        trashError = nil
+        trashBusy = false
+        trashPreview = [
+            TrashItem(
+                url: node.url,
+                name: node.name,
+                size: node.size,
+                why: "Selected on the storage map"
+            )
+        ]
+    }
+
+    /// Closes the preview without moving anything.
+    func cancelTrash() {
+        trashPreview = []
+        trashBusy = false
+        trashError = nil
+    }
+
+    /// Re-checks the denylist, then moves the checked paths to Trash.
+    func confirmTrash(urls: [URL]) {
+        guard !trashBusy else { return }
+        let unique = urls
+        guard !unique.isEmpty else { return }
+        trashBusy = true
+        trashError = nil
+        Task { @MainActor in
+            do {
+                let moved = try await Task.detached(priority: .userInitiated) {
+                    try DeletionService.trash(unique)
+                }.value
+                for url in moved {
+                    dropTrashed(url)
+                }
+                trashPreview = []
+                trashBusy = false
+            } catch let refusal as DeletionRefusal {
+                trashBusy = false
+                trashError = trashMessage(refusal)
+            } catch {
+                trashBusy = false
+                trashError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Copy for a refused Trash request.
+    private func trashMessage(_ refusal: DeletionRefusal) -> String {
+        switch refusal {
+        case .protected(_, let reason):
+            return reason
+        case .missing(let url):
+            return "\(url.lastPathComponent) is already gone."
+        case .failed(let url, let message):
+            return "Could not move \(url.lastPathComponent) to Trash. \(message)"
+        }
+    }
+
+    /// Drops a trashed path from the in-memory map and subtracts its size.
+    /// Does not walk the disk again.
+    private func dropTrashed(_ url: URL) {
+        let size = nodes[url]?.size ?? 0
+        let parentURL = storedParent(of: url)
+        var ancestor = parentURL
+        while let parent = ancestor, parent != HestiaURLs.volumes {
+            if var node = nodes[parent] {
+                node.size = max(0, node.size - size)
+                node.logicalSize = max(0, node.logicalSize - size)
+                nodes[parent] = node
+            }
+            ancestor = storedParent(of: parent)
+        }
+        let wasCurrent = currentURL == url || isUnder(currentURL, parent: url)
+        removeSubtree(url)
+        nested.remove(url)
+        nested = nested.filter { !isUnder($0, parent: url) }
+        listOpen.remove(url)
+        listOpen = listOpen.filter { !isUnder($0, parent: url) }
+        if selectedURL == url || (selectedURL.map { isUnder($0, parent: url) } ?? false) {
+            selectedURL = nil
+        }
+        if wasCurrent, let up = parentURL {
+            enter(up)
+        }
+        publishTree()
+    }
+
+    /// Removes `url` and every stored child under it.
+    private func removeSubtree(_ url: URL) {
+        let path = url.path
+        let gone = nodes.keys.filter { $0 == url || $0.path.hasPrefix(path + "/") }
+        for child in gone {
+            nodes.removeValue(forKey: child)
+            childrenOf.removeValue(forKey: child)
+        }
+        for (parent, kids) in childrenOf {
+            let trimmed = kids.filter { $0 != url && !$0.path.hasPrefix(path + "/") }
+            if trimmed.count != kids.count {
+                childrenOf[parent] = trimmed
+            }
+        }
     }
 
     /// Remeasures the open folder, then relists it.

@@ -83,6 +83,10 @@ struct StorageMapPane: View {
                 } else {
                     StorageListView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    InspectBar(
+                        node: state.selectedURL.flatMap { state.node(at: $0) },
+                        dark: dark
+                    )
                 }
             }
         }
@@ -90,6 +94,19 @@ struct StorageMapPane: View {
         .background(Hearth.windowBackground(dark: dark))
         .navigationTitle(node?.name ?? "Storage")
         .toolbarBackground(Hearth.windowBackground(dark: dark), for: .windowToolbar)
+        .sheet(isPresented: trashSheetPresented) {
+            TrashPreviewSheet()
+                .environment(state)
+        }
+    }
+
+    private var trashSheetPresented: Binding<Bool> {
+        Binding(
+            get: { !state.trashPreview.isEmpty },
+            set: { open in
+                if !open { state.cancelTrash() }
+            }
+        )
     }
 
     private func crumbRow(dark: Bool) -> some View {

@@ -30,6 +30,9 @@
 		A11CACE03SIZECACHE000001 /* SizeCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SizeCache.swift; sourceTree = "<group>"; };
 		A11CACE05FSEVENTSS000001 /* FolderChangeStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderChangeStream.swift; sourceTree = "<group>"; };
 		A11CACE07SCANWAITV000001 /* ScanWaitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanWaitView.swift; sourceTree = "<group>"; };
+		A11CACE11PROTECTD000001 /* ProtectedPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtectedPaths.swift; sourceTree = "<group>"; };
+		A11CACE13DELSERVC000001 /* DeletionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionService.swift; sourceTree = "<group>"; };
+		A11CACE15TRASHPRV000001 /* TrashPreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashPreviewSheet.swift; sourceTree = "<group>"; };
 		8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteSize.swift; sourceTree = "<group>"; };
 		E70527B0837C8ACE5019762F /* FileNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileNode.swift; sourceTree = "<group>"; };
 		81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KindGlyph.swift; sourceTree = "<group>"; };
@@ -63,6 +66,9 @@
 		A11CACE04SIZECACHE000002 /* SizeCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE03SIZECACHE000001 /* SizeCache.swift */; };
 		A11CACE06FSEVENTSS000002 /* FolderChangeStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE05FSEVENTSS000001 /* FolderChangeStream.swift */; };
 		A11CACE08SCANWAITV000002 /* ScanWaitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE07SCANWAITV000001 /* ScanWaitView.swift */; };
+		A11CACE12PROTECTD000002 /* ProtectedPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE11PROTECTD000001 /* ProtectedPaths.swift */; };
+		A11CACE14DELSERVC000002 /* DeletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE13DELSERVC000001 /* DeletionService.swift */; };
+		A11CACE16TRASHPRV000002 /* TrashPreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE15TRASHPRV000001 /* TrashPreviewSheet.swift */; };
 		E076035857C861EFC786AF02 /* ByteSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */; };
 		D3E730CABF6252A7F32FBA5F /* FileNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70527B0837C8ACE5019762F /* FileNode.swift */; };
 		6E372EFE64AC7F8E88A07CDD /* KindGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */; };
@@ -113,6 +119,16 @@
 			path = Scanner;
 			sourceTree = "<group>";
 		};
+		A11CACE10DELETION000000 /* Deletion */ = {
+			isa = PBXGroup;
+			children = (
+				A11CACE13DELSERVC000001 /* DeletionService.swift */,
+				A11CACE11PROTECTD000001 /* ProtectedPaths.swift */,
+				A11CACE15TRASHPRV000001 /* TrashPreviewSheet.swift */,
+			);
+			path = Deletion;
+			sourceTree = "<group>";
+		};
 		F7FF9D7B4D3B04B26F352670 /* Permissions */ = {
 			isa = PBXGroup;
 			children = (
@@ -137,6 +153,7 @@
 			isa = PBXGroup;
 			children = (
 				2627BF499EE28C329A0D3E16 /* App */,
+				A11CACE10DELETION000000 /* Deletion */,
 				E94BD22BFB32984A3A56BB40 /* Map */,
 				A090967F2EE789D966F07502 /* Scanner */,
 				F7FF9D7B4D3B04B26F352670 /* Permissions */,
@@ -171,6 +188,9 @@
 			files = (
 				B3391EA224892AF03988BA31 /* AppState.swift in Sources */,
 				A11CACE08SCANWAITV000002 /* ScanWaitView.swift in Sources */,
+				A11CACE12PROTECTD000002 /* ProtectedPaths.swift in Sources */,
+				A11CACE14DELSERVC000002 /* DeletionService.swift in Sources */,
+				A11CACE16TRASHPRV000002 /* TrashPreviewSheet.swift in Sources */,
 				A11CACE02FILEIDENT000002 /* FileIdentity.swift in Sources */,
 				A11CACE04SIZECACHE000002 /* SizeCache.swift in Sources */,
 				A11CACE06FSEVENTSS000002 /* FolderChangeStream.swift in Sources */,

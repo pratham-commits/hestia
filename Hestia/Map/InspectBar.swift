@@ -1,10 +1,12 @@
-// Path and size for the selected tile. Milestone 1 is read-only: no Trash.
-// Swift note: this view only *shows* data. It never deletes.
+// Path, size, and Move to Trash for the selected tile.
+// Swift note: this view only *asks* AppState to open the preview. It never
+// calls FileManager.
 
 internal import SwiftUI
 
-/// Selected tile or row: name, size, path. Read only.
+/// Selected tile or row: name, size, path, and Trash when allowed.
 struct InspectBar: View {
+    @Environment(AppState.self) private var state
     var node: FileNode?
     var dark: Bool
 
@@ -21,9 +23,18 @@ struct InspectBar: View {
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }
                 Spacer()
-                Text("Listed, not removable")
-                    .font(Hearth.ui(12))
-                    .foregroundStyle(Hearth.muted(dark: dark))
+                if state.canTrash(node) {
+                    Button("Move to Trash") {
+                        state.beginTrash(of: node)
+                    }
+                    .buttonStyle(.plain)
+                    .font(Hearth.ui(12, weight: .semibold))
+                    .foregroundStyle(Hearth.ember(dark: dark))
+                } else {
+                    Text(blockedCopy(node))
+                        .font(Hearth.ui(12))
+                        .foregroundStyle(Hearth.muted(dark: dark))
+                }
             }
             .padding(.top, 10)
         }
@@ -38,5 +49,15 @@ struct InspectBar: View {
             return "\(size) logical"
         }
         return "\(size) on disk"
+    }
+
+    private func blockedCopy(_ node: FileNode) -> String {
+        if node.isRollup {
+            return "Listed, not removable"
+        }
+        if let reason = ProtectedPaths.blockReason(for: node.url) {
+            return reason
+        }
+        return "Listed, not removable"
     }
 }
