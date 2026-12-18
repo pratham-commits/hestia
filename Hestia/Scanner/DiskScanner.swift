@@ -99,21 +99,28 @@ actor DiskScanner {
             }
 
             var skipped: [SkippedPath] = listSkipped
-            for child in listed where child.kind != .file {
-                if cancelFlag.isSet() { break }
-                do {
-                    let result = try await DirectoryWalk.measure(
-                        url: child.url,
-                        parent: volume.url,
-                        volumeRoot: volume.url,
-                        kind: .folder,
-                        gate: gate,
-                        shouldCancel: { flag.isSet() },
-                        emit: { draft in await emit(.node(draft)) }
-                    )
-                    skipped.append(contentsOf: result.skipped)
-                } catch {
-                    break
+            await withTaskGroup(of: [SkippedPath].self) { group in
+                for child in listed where child.kind != .file {
+                    if cancelFlag.isSet() { break }
+                    group.addTask {
+                        do {
+                            let result = try await DirectoryWalk.measure(
+                                url: child.url,
+                                parent: volume.url,
+                                volumeRoot: volume.url,
+                                kind: .folder,
+                                gate: gate,
+                                shouldCancel: { flag.isSet() },
+                                emit: { draft in await emit(.node(draft)) }
+                            )
+                            return result.skipped
+                        } catch {
+                            return []
+                        }
+                    }
+                }
+                for await extra in group {
+                    skipped.append(contentsOf: extra)
                 }
             }
 

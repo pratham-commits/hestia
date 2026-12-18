@@ -86,47 +86,140 @@ enum DirectoryWalk {
             throw CancellationError()
         }
 
+        // Hold a slot only while this folder is listing. Waiting on children
+        // with the slot still taken deadlocks the gate.
+        let listing = try await gate.withSlot {
+            try listFolder(url: url, parent: parent, volumeRoot: volumeRoot, kind: kind, depth: depth)
+        }
+
+        switch listing {
+        case .finished(let node, let skipped, let shouldEmit):
+            if shouldEmit {
+                await emit(node)
+            }
+            return (node, skipped)
+        case .needsChildren(let dirs, var totalPhysical, var totalLogical, var usedPhysical, var skipped):
+            await emit(
+                draft(
+                    url, parent: parent, size: totalPhysical, logical: totalLogical,
+                    physical: usedPhysical, kind: kind, readable: true
+                )
+            )
+
+            let dirResults: [(NodeDraft, [SkippedPath])] = try await withThrowingTaskGroup(
+                of: (NodeDraft, [SkippedPath]).self
+            ) { group in
+                for dir in dirs {
+                    group.addTask {
+                        try Task.checkCancellation()
+                        return try await walk(
+                            url: dir,
+                            parent: url,
+                            volumeRoot: volumeRoot,
+                            kind: .folder,
+                            depth: depth + 1,
+                            gate: gate,
+                            shouldCancel: shouldCancel,
+                            emit: emit
+                        )
+                    }
+                }
+                var collected: [(NodeDraft, [SkippedPath])] = []
+                for try await result in group {
+                    collected.append(result)
+                }
+                return collected
+            }
+
+            for (childNode, childSkipped) in dirResults {
+                totalPhysical += childNode.size
+                totalLogical += childNode.logicalSize
+                usedPhysical = usedPhysical || childNode.usesPhysical
+                skipped.append(contentsOf: childSkipped)
+            }
+
+            let node = draft(
+                url, parent: parent, size: totalPhysical, logical: totalLogical,
+                physical: usedPhysical, kind: kind, readable: true
+            )
+            await emit(node)
+            return (node, skipped)
+        }
+    }
+
+    /// Result of listing one folder without walking its subfolders.
+    private enum FolderListing: Sendable {
+        case finished(node: NodeDraft, skipped: [SkippedPath], shouldEmit: Bool)
+        case needsChildren(
+            dirs: [URL],
+            physical: Int64,
+            logical: Int64,
+            usedPhysical: Bool,
+            skipped: [SkippedPath]
+        )
+    }
+
+    /// Reads `url` and its immediate files. Does not recurse.
+    private static func listFolder(
+        url: URL,
+        parent: URL?,
+        volumeRoot: URL,
+        kind: NodeKind,
+        depth: Int
+    ) throws -> FolderListing {
         let keys: Set<URLResourceKey> = resourceKeys
         let values: URLResourceValues
         do {
             values = try url.resourceValues(forKeys: keys)
         } catch {
-            let node = blank(url, parent: parent, kind: kind, readable: false)
-            await emit(node)
-            return (node, [SkippedPath(url: url, reason: "unreadable")])
+            return .finished(
+                node: blank(url, parent: parent, kind: kind, readable: false),
+                skipped: [SkippedPath(url: url, reason: "unreadable")],
+                shouldEmit: true
+            )
         }
 
         if values.isSymbolicLink == true {
-            let node = blank(url, parent: parent, kind: .file, readable: true)
-            return (node, [])
+            return .finished(
+                node: blank(url, parent: parent, kind: .file, readable: true),
+                skipped: [],
+                shouldEmit: false
+            )
         }
 
         let isPackage = values.isPackage == true
         let isDir = values.isDirectory == true && !isPackage
         if !isDir {
             let (physical, logical, usedPhysical) = fileSizes(values)
-            let node = draft(
-                url, parent: parent, size: physical, logical: logical,
-                physical: usedPhysical, kind: .file, readable: true
+            return .finished(
+                node: draft(
+                    url, parent: parent, size: physical, logical: logical,
+                    physical: usedPhysical, kind: .file, readable: true
+                ),
+                skipped: [],
+                shouldEmit: false
             )
-            return (node, [])
         }
 
         if depth > 0, isOtherVolume(url, volumeRoot: volumeRoot, values: values) {
-            let node = blank(url, parent: parent, kind: .folder, readable: false)
-            await emit(node)
-            return (node, [SkippedPath(url: url, reason: "other volume")])
+            return .finished(
+                node: blank(url, parent: parent, kind: .folder, readable: false),
+                skipped: [SkippedPath(url: url, reason: "other volume")],
+                shouldEmit: true
+            )
         }
 
         // Sealed system: show a tile, do not spend the whole scan inside it.
         if url.path == "/System" {
             let sys = shallowSize(url)
-            let node = draft(
-                url, parent: parent, size: sys.physical, logical: sys.logical,
-                physical: sys.usedPhysical, kind: .folder, readable: true
+            return .finished(
+                node: draft(
+                    url, parent: parent, size: sys.physical, logical: sys.logical,
+                    physical: sys.usedPhysical, kind: .folder, readable: true
+                ),
+                skipped: [],
+                shouldEmit: true
             )
-            await emit(node)
-            return (node, [])
         }
 
         let fm = FileManager()
@@ -138,9 +231,11 @@ enum DirectoryWalk {
                 options: []
             )
         } catch {
-            let node = blank(url, parent: parent, kind: kind, readable: false)
-            await emit(node)
-            return (node, [SkippedPath(url: url, reason: "unreadable")])
+            return .finished(
+                node: blank(url, parent: parent, kind: kind, readable: false),
+                skipped: [SkippedPath(url: url, reason: "unreadable")],
+                shouldEmit: true
+            )
         }
 
         var skipped: [SkippedPath] = []
@@ -151,7 +246,6 @@ enum DirectoryWalk {
 
         for child in children {
             try Task.checkCancellation()
-            if shouldCancel() { throw CancellationError() }
             let name = child.lastPathComponent
             if skipNames.contains(name) { continue }
             if depth == 0 && (name == "Volumes" || name == "dev" || name == "cores") { continue }
@@ -173,52 +267,13 @@ enum DirectoryWalk {
             }
         }
 
-        let dirResults: [(NodeDraft, [SkippedPath])] = try await withThrowingTaskGroup(
-            of: (NodeDraft, [SkippedPath]).self
-        ) { group in
-            for dir in dirs {
-                group.addTask {
-                    try Task.checkCancellation()
-                    await gate.enter()
-                    do {
-                        let result = try await walk(
-                            url: dir,
-                            parent: url,
-                            volumeRoot: volumeRoot,
-                            kind: .folder,
-                            depth: depth + 1,
-                            gate: gate,
-                            shouldCancel: shouldCancel,
-                            emit: emit
-                        )
-                        await gate.leave()
-                        return result
-                    } catch {
-                        await gate.leave()
-                        throw error
-                    }
-                }
-            }
-            var collected: [(NodeDraft, [SkippedPath])] = []
-            for try await result in group {
-                collected.append(result)
-            }
-            return collected
-        }
-
-        for (childNode, childSkipped) in dirResults {
-            totalPhysical += childNode.size
-            totalLogical += childNode.logicalSize
-            usedPhysical = usedPhysical || childNode.usesPhysical
-            skipped.append(contentsOf: childSkipped)
-        }
-
-        let node = draft(
-            url, parent: parent, size: totalPhysical, logical: totalLogical,
-            physical: usedPhysical, kind: kind, readable: true
+        return .needsChildren(
+            dirs: dirs,
+            physical: totalPhysical,
+            logical: totalLogical,
+            usedPhysical: usedPhysical,
+            skipped: skipped
         )
-        await emit(node)
-        return (node, skipped)
     }
 
     static func listImmediate(url: URL) -> (nodes: [NodeDraft], skipped: [SkippedPath]) {
@@ -362,6 +417,19 @@ actor WalkGate {
         running -= 1
         if running < limit, !waiters.isEmpty {
             waiters.removeFirst().resume()
+        }
+    }
+
+    /// Runs `work` while holding one listing slot, then releases it.
+    func withSlot<Result: Sendable>(_ work: @Sendable () throws -> Result) async throws -> Result {
+        await enter()
+        do {
+            let result = try work()
+            leave()
+            return result
+        } catch {
+            leave()
+            throw error
         }
     }
 }
