@@ -16,7 +16,7 @@ mkdir -p "$SUPPORT"
 if [ ! -f "$KEYCHAIN" ]; then
   security create-keychain -p "$KC_PASS" "$KEYCHAIN"
 fi
-security set-keychain-settings -lut 21600 "$KEYCHAIN"
+security set-keychain-settings -lut 21600 "$KEYCHAIN" >/dev/null 2>&1 || true
 security unlock-keychain -p "$KC_PASS" "$KEYCHAIN"
 
 # Keep the login keychain; only prepend ours if it is missing.

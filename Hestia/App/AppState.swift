@@ -1,6 +1,7 @@
 // App-wide state: which job is open, where we are in the map, scan results.
 // Swift note: `@MainActor` means this class is only touched from the UI thread.
 
+internal import CoreServices
 internal import Foundation
 internal import Observation
 
@@ -98,6 +99,25 @@ final class AppState {
     @ObservationIgnored private var scanBeganWithFullDiskAccess = false
     /// Folders we already listed at this scan generation.
     @ObservationIgnored private var listedFolders: Set<URL> = []
+    /// On-disk folder sizes. Opened when a scan starts.
+    @ObservationIgnored private var sizeCache: SizeCache?
+    /// Live FSEvents mailbox. Nil during the first full walk.
+    @ObservationIgnored private var changeStream: FolderChangeStream?
+    /// True when this launch hydrated a finished cache and skipped the wait.
+    @ObservationIgnored private var loadedCompleteCache = false
+    /// Folders FSEvents marked dirty.
+    @ObservationIgnored private var dirtyURLs: Set<URL> = []
+    /// Dirty folders that need a subtree walk.
+    @ObservationIgnored private var dirtyMustScan: Set<URL> = []
+    /// Debounced dirty refresh.
+    @ObservationIgnored private var dirtyTask: Task<Void, Never>?
+    /// Highest FSEvents id seen since the last persist.
+    @ObservationIgnored private var pendingEventID: UInt64 = 0
+
+    /// Folders written during the first scan. For the wait screen.
+    var scanFolderCount = 0
+    /// Path currently being measured. For the wait screen.
+    var scanProgressPath = ""
 
     /// Creates idle state and checks Full Disk Access.
     init() {
@@ -118,6 +138,11 @@ final class AppState {
     /// Whether totals must not be presented as a finished map.
     var isScanPartial: Bool {
         !hasFullDiskAccess || !scanBeganWithFullDiskAccess || scanPhase == .incomplete
+    }
+
+    /// Whether the first-launch wait should fill the window.
+    var isAwaitingInitialScan: Bool {
+        scanPhase == .scanning && !loadedCompleteCache
     }
 
     /// Whether the folder on screen is still reading its immediate children.
@@ -181,14 +206,16 @@ final class AppState {
         FullDiskAccess.markSetupFinished()
     }
 
-    /// Starts a background volume walk.
+    /// Starts a background volume walk, or hydrates from a finished cache.
     ///
     /// - Parameter force: When true, cancels an in-flight walk and starts again.
     func startScan(force: Bool = false) {
         if scanTask != nil, !force { return }
         scanTask?.cancel()
+        dirtyTask?.cancel()
         let oldScanner = scanner
         Task { await oldScanner?.cancel() }
+        stopChangeStream()
 
         nodes = [:]
         childrenOf = [:]
@@ -198,19 +225,58 @@ final class AppState {
         selectedURL = nil
         listingFolders = []
         listedFolders = []
+        loadedCompleteCache = false
+        scanFolderCount = 0
+        scanProgressPath = ""
         scanPhase = .scanning
         scanBeganWithFullDiskAccess = hasFullDiskAccess
         scanGeneration += 1
-        let generation = scanGeneration
         treeRevision += 1
+
+        let generation = scanGeneration
+        scanTask = Task { [weak self] in
+            await self?.bootstrapScan(generation: generation)
+        }
+    }
+
+    /// Opens the size cache, then either hydrates or walks the disk.
+    private func bootstrapScan(generation: Int) async {
+        let cache: SizeCache
+        do {
+            cache = try SizeCache()
+        } catch {
+            scanPhase = .incomplete
+            return
+        }
+        guard generation == scanGeneration else { return }
+        sizeCache = cache
+
+        let cacheComplete = cache.isComplete
+        let cacheHadFDA = cache.finishedWithFullDiskAccess
+        let canHydrate = cacheComplete && (cacheHadFDA || !hasFullDiskAccess)
+        if canHydrate {
+            loadedCompleteCache = true
+            scanBeganWithFullDiskAccess = cacheHadFDA
+            hydrateFromCache()
+            scanPhase = cacheHadFDA && hasFullDiskAccess
+                ? .complete
+                : .incomplete
+            startChangeStream()
+            let target = currentURL == HestiaURLs.volumes
+                ? (primaryVolumeURL ?? currentURL)
+                : currentURL
+            if viewMode == .map, let primary = primaryVolumeURL, currentURL == HestiaURLs.volumes {
+                currentURL = primary
+            }
+            revealImmediateChildren(of: target, prefetchNextLevel: true)
+            return
+        }
 
         let newScanner = DiskScanner()
         scanner = newScanner
         let isPartial = !hasFullDiskAccess
-        scanTask = Task.detached { [weak self] in
-            await newScanner.scanAllVolumes(isPartial: isPartial) { [weak self] event in
-                await self?.apply(event, generation: generation)
-            }
+        await newScanner.scanAllVolumes(cache: cache, isPartial: isPartial) { [weak self] event in
+            await self?.apply(event, generation: generation)
         }
     }
 
@@ -223,6 +289,7 @@ final class AppState {
         listOpen = []
         selectedURL = nil
         scanPhase = .complete
+        loadedCompleteCache = true
         dismissedFDAGate = true
         hasFullDiskAccess = true
         scanBeganWithFullDiskAccess = true
@@ -282,15 +349,22 @@ final class AppState {
         revealImmediateChildren(of: url, prefetchNextLevel: true)
     }
 
-    /// Re-lists the open folder and prefetches one extra level.
+    /// Remeasures the open folder, then relists it.
     func refreshCurrentFolder() {
         listedFolders.remove(currentURL)
         for url in nested {
             listedFolders.remove(url)
         }
-        revealImmediateChildren(of: currentURL, prefetchNextLevel: true, force: true)
-        for url in nested {
-            revealImmediateChildren(of: url, prefetchNextLevel: false, force: true)
+        let urls = [currentURL] + nested.filter { $0 != currentURL }
+        Task { [weak self] in
+            guard let self, let cache = self.sizeCache else { return }
+            for url in urls where url != HestiaURLs.volumes {
+                await self.refreshFolder(url, mustScan: false, cache: cache)
+            }
+            self.revealImmediateChildren(of: self.currentURL, prefetchNextLevel: true, force: true)
+            for url in self.nested {
+                self.revealImmediateChildren(of: url, prefetchNextLevel: false, force: true)
+            }
         }
     }
 
@@ -386,41 +460,18 @@ final class AppState {
         switch event {
         case .volumes(let list):
             volumes = list
-            for volume in list {
-                upsert(
-                    FileNode(
-                        url: volume.url,
-                        name: volume.name,
-                        size: volume.used,
-                        logicalSize: volume.used,
-                        usesPhysicalSize: true,
-                        kind: .volume,
-                        capacity: volume.capacity,
-                        available: volume.available,
-                        isInternal: volume.isInternal,
-                        isReadable: true,
-                        isRollup: false,
-                        children: []
-                    ),
-                    parent: HestiaURLs.volumes
-                )
-            }
-            if currentURL == HestiaURLs.volumes, viewMode == .map, let primary = primaryVolumeURL {
-                currentURL = primary
-                revealImmediateChildren(of: primary, prefetchNextLevel: true)
-            }
-        case .node(let draft):
-            upsert(makeFileNode(from: draft), parent: draft.parentURL)
+        case .progress(let folders, let path):
+            scanFolderCount = folders
+            scanProgressPath = path
         case .skipped(let path):
             if !skipped.contains(path) { skipped.append(path) }
         case .volumeFinished(_, let extra):
             for path in extra where !skipped.contains(path) {
                 skipped.append(path)
             }
-            publishTree()
         case .finished(let isPartial):
-            scanPhase = isPartial || !hasFullDiskAccess ? .incomplete : .complete
-            publishTree()
+            let generation = scanGeneration
+            Task { await finishInitialScan(partial: isPartial, generation: generation) }
         }
     }
 
@@ -444,8 +495,25 @@ final class AppState {
         let shouldPrefetch = prefetchNextLevel
         Task.detached(priority: .userInitiated) { [weak self] in
             let listing = DirectoryWalk.listImmediate(url: url)
-            await self?.applyListing(listing, parent: url, generation: generation, prefetchNextLevel: shouldPrefetch)
+            let overlay = await self?.overlayCacheSizes(listing) ?? listing
+            await self?.applyListing(overlay, parent: url, generation: generation, prefetchNextLevel: shouldPrefetch)
         }
+    }
+
+    /// Fills folder drafts with cached allocated sizes.
+    private func overlayCacheSizes(_ listing: ImmediateListing) -> ImmediateListing {
+        guard let cache = sizeCache else { return listing }
+        var nodes: [NodeDraft] = []
+        for draft in listing.nodes {
+            var next = draft
+            if next.kind != .file, let row = try? cache.folder(at: next.url) {
+                next.size = row.size
+                next.logicalSize = row.logicalSize
+                next.usesPhysical = true
+            }
+            nodes.append(next)
+        }
+        return ImmediateListing(nodes: nodes, overflow: listing.overflow, skipped: listing.skipped)
     }
 
     /// Merges a capped directory listing into the tree on the main actor.
@@ -551,6 +619,320 @@ final class AppState {
     /// Bumps `treeRevision` so SwiftUI redraws.
     private func publishTree() {
         treeRevision += 1
+    }
+
+    /// Writes the finished cache, fills the map, and starts FSEvents.
+    private func finishInitialScan(partial: Bool, generation: Int) async {
+        guard generation == scanGeneration else { return }
+        guard let cache = sizeCache else { return }
+        let eventID = UInt64(FSEventsGetCurrentEventId())
+        try? cache.markComplete(
+            finishedWithFullDiskAccess: scanBeganWithFullDiskAccess,
+            lastEventID: eventID
+        )
+        hydrateFromCache()
+        scanPhase = partial || !hasFullDiskAccess ? .incomplete : .complete
+        startChangeStream()
+        if viewMode == .map, let primary = primaryVolumeURL {
+            currentURL = primary
+            revealImmediateChildren(of: primary, prefetchNextLevel: true)
+        }
+    }
+
+    /// Rebuilds the in-memory tree from volume stats plus cached top-level folders.
+    private func hydrateFromCache() {
+        guard let cache = sizeCache else { return }
+        let list = VolumeProbe.mountedVolumes()
+        volumes = list
+        nodes = [:]
+        childrenOf = [:]
+        for volume in list {
+            upsert(
+                FileNode(
+                    url: volume.url,
+                    name: volume.name,
+                    size: volume.used,
+                    logicalSize: volume.used,
+                    usesPhysicalSize: true,
+                    kind: .volume,
+                    capacity: volume.capacity,
+                    available: volume.available,
+                    isInternal: volume.isInternal,
+                    isReadable: true,
+                    isRollup: false,
+                    children: []
+                ),
+                parent: HestiaURLs.volumes,
+                publishes: false
+            )
+            guard let identity = FileIdentity.record(for: volume.url) else { continue }
+            let kids = (try? cache.children(of: identity)) ?? []
+            for folder in kids {
+                if DirectoryWalk.skipNames.contains(folder.name) { continue }
+                if folder.name.hasPrefix(".") { continue }
+                if volume.url.path == "/", ["Volumes", "dev", "cores"].contains(folder.name) {
+                    continue
+                }
+                upsert(fileNode(from: folder), parent: volume.url, publishes: false)
+            }
+        }
+        publishTree()
+    }
+
+    /// `FileNode` for a cached folder.
+    private func fileNode(from folder: CachedFolder) -> FileNode {
+        FileNode(
+            url: URL(fileURLWithPath: folder.path, isDirectory: true),
+            name: folder.name,
+            size: folder.size,
+            logicalSize: folder.logicalSize,
+            usesPhysicalSize: true,
+            kind: .folder,
+            capacity: nil,
+            available: nil,
+            isInternal: false,
+            isReadable: true,
+            isRollup: false,
+            children: []
+        )
+    }
+
+    /// Starts a directory-level FSEventStream on local volumes.
+    private func startChangeStream() {
+        stopChangeStream()
+        guard let cache = sizeCache else { return }
+        let roots = volumes.filter { $0.isLocal && !$0.isBackup }.map(\.url.path)
+        guard !roots.isEmpty else { return }
+        let ignored = SizeCache.directory().path
+        let since = FSEventStreamEventId(cache.lastEventID)
+        let stream = FolderChangeStream(
+            paths: roots,
+            sinceWhen: since,
+            ignoredPrefix: ignored,
+            handler: { [weak self] batch in
+                Task { @MainActor in
+                    self?.noteFilesystemChanges(batch)
+                }
+            }
+        )
+        changeStream = stream
+        stream.start()
+    }
+
+    /// Stops the FSEventStream if one is running.
+    private func stopChangeStream() {
+        changeStream?.stop()
+        changeStream = nil
+    }
+
+    /// Records dirty paths. Does not walk the disk.
+    private func noteFilesystemChanges(_ batch: FolderChangeBatch) {
+        if batch.lastEventID > pendingEventID {
+            pendingEventID = batch.lastEventID
+        }
+        for path in batch.paths {
+            let url = URL(fileURLWithPath: FileIdentity.path(fromFSEvents: path))
+            var isDir: ObjCBool = false
+            FileManager.default.fileExists(atPath: path, isDirectory: &isDir)
+            let folder = isDir.boolValue ? url : url.deletingLastPathComponent()
+            dirtyURLs.insert(standardizing(folder))
+            if batch.mustScan {
+                dirtyMustScan.insert(standardizing(folder))
+            }
+        }
+        if batch.paths.isEmpty, batch.lastEventID > 0, dirtyURLs.isEmpty {
+            let id = pendingEventID
+            Task { try? sizeCache?.storeLastEventID(id) }
+            return
+        }
+        scheduleDirtyRefresh()
+    }
+
+    /// Waits two seconds so a burst of events becomes one refresh.
+    /// Does not cancel an in-flight refresh — extra paths wait for the next pass.
+    private func scheduleDirtyRefresh() {
+        if dirtyTask != nil { return }
+        dirtyTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            await self?.refreshDirtyFolders()
+            self?.dirtyTask = nil
+            if let self, !self.dirtyURLs.isEmpty {
+                self.scheduleDirtyRefresh()
+            }
+        }
+    }
+
+    /// Remeasures dirty folders, bubbles sizes, and relists open ones.
+    private func refreshDirtyFolders() async {
+        guard let cache = sizeCache else { return }
+        let targets = dirtyURLs
+        let must = dirtyMustScan
+        dirtyURLs = []
+        dirtyMustScan = []
+        let ordered = Array(targets.sorted { $0.path.count > $1.path.count }.prefix(40))
+        for url in ordered {
+            await refreshFolder(url, mustScan: must.contains(url), cache: cache)
+        }
+        if pendingEventID > 0 {
+            try? cache.storeLastEventID(pendingEventID)
+        }
+        refreshVolumeStats()
+        publishTree()
+    }
+
+    /// Remeasures `url` one level, or walks it when the kernel dropped events.
+    private func refreshFolder(_ url: URL, mustScan: Bool, cache: SizeCache) async {
+        if Task.isCancelled { return }
+        let old = (try? cache.folder(at: url))?.size ?? nodes[url]?.size ?? 0
+        if mustScan {
+            await rewalk(url, cache: cache)
+        } else {
+            await remeasureOneLevel(url, cache: cache)
+        }
+        let newSize = (try? cache.folder(at: url))?.size ?? 0
+        await bubble(from: url, delta: newSize - old, cache: cache)
+        if listedFolders.contains(url) || nested.contains(url) || url == currentURL {
+            listedFolders.remove(url)
+            revealImmediateChildren(of: url, prefetchNextLevel: false, force: true)
+        } else if var node = nodes[url], node.kind != .volume {
+            node.size = newSize
+            node.logicalSize = (try? cache.folder(at: url))?.logicalSize ?? node.logicalSize
+            nodes[url] = node
+            if let parent = storedParent(of: url),
+               nested.contains(parent) || listedFolders.contains(parent) || parent == currentURL {
+                listedFolders.remove(parent)
+                revealImmediateChildren(of: parent, prefetchNextLevel: false, force: true)
+            }
+        }
+    }
+
+    /// Sums immediate files plus cached (or newly walked) child folders.
+    private func remeasureOneLevel(_ url: URL, cache: SizeCache) async {
+        if Task.isCancelled { return }
+        let snap: (
+            filesPhysical: Int64,
+            filesLogical: Int64,
+            directories: [URL],
+            skipped: [SkippedPath]
+        )
+        do {
+            snap = try DirectoryWalk.measureImmediate(url: url)
+        } catch {
+            return
+        }
+        var physical = snap.filesPhysical
+        var logical = snap.filesLogical
+        for dir in snap.directories {
+            if let row = try? cache.folder(at: dir) {
+                physical += row.size
+                logical += row.logicalSize
+            } else {
+                await rewalk(dir, cache: cache)
+                if let row = try? cache.folder(at: dir) {
+                    physical += row.size
+                    logical += row.logicalSize
+                }
+            }
+        }
+        guard let identity = FileIdentity.record(for: url) else { return }
+        let parentURL = url.deletingLastPathComponent()
+        let parentID = parentURL.path == url.path ? nil : FileIdentity.record(for: parentURL)
+        try? cache.upsert(
+            CachedFolder(
+                volumeUUID: identity.volumeUUID,
+                inode: identity.inode,
+                parentVolumeUUID: parentID?.volumeUUID,
+                parentInode: parentID?.inode,
+                path: url.path,
+                name: url.path == "/" ? (nodes[url]?.name ?? "Macintosh HD") : url.lastPathComponent,
+                size: physical,
+                logicalSize: logical
+            )
+        )
+    }
+
+    /// Walks `url` and writes every descendant folder into `cache`.
+    private func rewalk(_ url: URL, cache: SizeCache) async {
+        let gate = WalkGate(limit: 4)
+        let parent = url.deletingLastPathComponent()
+        let volumeRoot = volumeRoot(containing: url)
+        do {
+            let result = try await DirectoryWalk.measure(
+                url: url,
+                parent: parent.path == url.path ? nil : parent,
+                volumeRoot: volumeRoot,
+                kind: .folder,
+                gate: gate,
+                shouldCancel: { false },
+                emit: { draft in
+                    if let row = CachedFolder.fromDraft(draft) {
+                        try? cache.upsert(row)
+                    }
+                }
+            )
+            if let row = CachedFolder.fromDraft(result.node) {
+                try? cache.upsert(row)
+            }
+            cache.flush()
+        } catch {
+            return
+        }
+    }
+
+    /// Adds `delta` to each cached ancestor. Volume tiles stay on `statfs`.
+    private func bubble(from url: URL, delta: Int64, cache: SizeCache) async {
+        if delta == 0 { return }
+        var here = url.deletingLastPathComponent()
+        var guardCount = 0
+        while guardCount < 64 {
+            guardCount += 1
+            if here.path.isEmpty { break }
+            if nodes[here]?.kind == .volume { break }
+            if var row = try? cache.folder(at: here) {
+                row.size = max(0, row.size + delta)
+                row.logicalSize = max(0, row.logicalSize + delta)
+                try? cache.upsert(row)
+                if var node = nodes[here], node.kind != .volume {
+                    node.size = row.size
+                    node.logicalSize = row.logicalSize
+                    nodes[here] = node
+                }
+            }
+            if here.path == "/" { break }
+            let up = here.deletingLastPathComponent()
+            if up.path == here.path { break }
+            here = up
+        }
+    }
+
+    /// Re-reads volume capacity and free space.
+    private func refreshVolumeStats() {
+        let list = VolumeProbe.mountedVolumes()
+        volumes = list
+        for volume in list {
+            guard var node = nodes[volume.url] else { continue }
+            node.size = volume.used
+            node.logicalSize = volume.used
+            node.capacity = volume.capacity
+            node.available = volume.available
+            nodes[volume.url] = node
+        }
+    }
+
+    /// Volume root that contains `url`.
+    private func volumeRoot(containing url: URL) -> URL {
+        for volume in volumes {
+            if url.path == volume.url.path { return volume.url }
+            if url.path.hasPrefix(volume.url.path == "/" ? "/" : volume.url.path + "/") {
+                return volume.url
+            }
+        }
+        return URL(fileURLWithPath: "/")
+    }
+
+    /// Standardized file URL so dirty sets merge.
+    private func standardizing(_ url: URL) -> URL {
+        URL(fileURLWithPath: url.standardizedFileURL.path)
     }
 
     /// Synthetic root whose children are the mounted volumes.

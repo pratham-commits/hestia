@@ -7,7 +7,7 @@ internal import Foundation
 /// One update from the background walker.
 enum ScanEvent: Sendable {
     case volumes([VolumeDraft])
-    case node(NodeDraft)
+    case progress(folders: Int, path: String)
     case skipped(SkippedPath)
     case volumeFinished(URL, skipped: [SkippedPath])
     case finished(partial: Bool)
@@ -43,6 +43,48 @@ final class CancelFlag: @unchecked Sendable {
     }
 }
 
+/// Folder count for the wait screen. Safe to tick from many walk tasks.
+final class ScanProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private var folders = 0
+    private var lastSent = Date.distantPast
+
+    /// Records one folder. Returns the count when the UI should refresh.
+    func tick() -> Int? {
+        lock.lock()
+        defer { lock.unlock() }
+        folders += 1
+        let now = Date()
+        if now.timeIntervalSince(lastSent) < 0.15 { return nil }
+        lastSent = now
+        return folders
+    }
+
+    /// Latest count without throttling.
+    func total() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return folders
+    }
+}
+
+extension CachedFolder {
+    /// Builds a row from a measured draft.
+    static func fromDraft(_ draft: NodeDraft) -> CachedFolder? {
+        guard draft.kind != .file, draft.inode != 0 else { return nil }
+        return CachedFolder(
+            volumeUUID: draft.volumeUUID,
+            inode: draft.inode,
+            parentVolumeUUID: draft.parentVolumeUUID,
+            parentInode: draft.parentInode == 0 ? nil : draft.parentInode,
+            path: draft.url.path,
+            name: draft.name,
+            size: draft.size,
+            logicalSize: draft.logicalSize
+        )
+    }
+}
+
 /// Background volume walk. Yields `ScanEvent` values for the UI.
 actor DiskScanner {
     private let cancelFlag = CancelFlag()
@@ -52,8 +94,13 @@ actor DiskScanner {
         cancelFlag.set()
     }
 
-    /// Walks every mounted volume and yields tree updates.
-    func scanAllVolumes(isPartial: Bool, emit: @escaping @Sendable (ScanEvent) async -> Void) async {
+    /// Walks local volumes, writes folder sizes into `cache`, and reports progress.
+    /// Does not stream every folder to the UI — the wait screen only needs a count.
+    func scanAllVolumes(
+        cache: SizeCache,
+        isPartial: Bool,
+        emit: @escaping @Sendable (ScanEvent) async -> Void
+    ) async {
         cancelFlag.reset()
         let volumes = VolumeProbe.mountedVolumes()
         await emit(.volumes(volumes))
@@ -62,40 +109,30 @@ actor DiskScanner {
             return
         }
 
+        do {
+            try cache.resetForFullScan()
+        } catch {
+            await emit(.finished(partial: true))
+            return
+        }
+
         let gate = WalkGate(limit: 6)
         let flag = cancelFlag
+        let progress = ScanProgress()
+
         for volume in volumes {
             if cancelFlag.isSet() { break }
-            // Show the volume row immediately, then fill its children.
-            await emit(
-                .node(
-                    NodeDraft(
-                        url: volume.url,
-                        parentURL: HestiaURLs.volumes,
-                        name: volume.name,
-                        size: volume.used,
-                        logicalSize: volume.used,
-                        usesPhysical: true,
-                        kind: .volume,
-                        capacity: volume.capacity,
-                        available: volume.available,
-                        isInternal: volume.isInternal,
-                        isReadable: true
-                    )
-                )
-            )
+            if !volume.isLocal || volume.isBackup {
+                await emit(.volumeFinished(volume.url, skipped: []))
+                continue
+            }
 
             let listing = await Task.detached(priority: .userInitiated) {
                 DirectoryWalk.listImmediate(url: volume.url)
             }.value
             for skip in listing.skipped { await emit(.skipped(skip)) }
-            // Show every immediate child before measuring, or one huge folder
-            // walk would leave the map empty except a 0 B stub.
-            for child in listing.nodes {
-                if cancelFlag.isSet() { break }
-                await emit(.node(child))
-            }
 
+            let volumeIdentity = FileIdentity.record(for: volume.url)
             var skipped: [SkippedPath] = listing.skipped
             await withTaskGroup(of: [SkippedPath].self) { group in
                 for child in listing.nodes where child.kind != .file {
@@ -109,8 +146,34 @@ actor DiskScanner {
                                 kind: .folder,
                                 gate: gate,
                                 shouldCancel: { flag.isSet() },
-                                emit: { draft in await emit(.node(draft)) }
+                                emit: { draft in
+                                    if let row = CachedFolder.fromDraft(draft) {
+                                        try? cache.upsert(row)
+                                        if let count = progress.tick() {
+                                            await emit(.progress(folders: count, path: draft.url.path))
+                                        }
+                                    }
+                                }
                             )
+                            if let row = CachedFolder.fromDraft(result.node) {
+                                try? cache.upsert(row)
+                            } else if let identity = FileIdentity.record(for: child.url) {
+                                try? cache.upsert(
+                                    CachedFolder(
+                                        volumeUUID: identity.volumeUUID,
+                                        inode: identity.inode,
+                                        parentVolumeUUID: volumeIdentity?.volumeUUID,
+                                        parentInode: volumeIdentity?.inode,
+                                        path: child.url.path,
+                                        name: child.name,
+                                        size: result.node.size,
+                                        logicalSize: result.node.logicalSize
+                                    )
+                                )
+                            }
+                            if let count = progress.tick() {
+                                await emit(.progress(folders: count, path: child.url.path))
+                            }
                             return result.skipped
                         } catch {
                             return []
@@ -121,10 +184,11 @@ actor DiskScanner {
                     skipped.append(contentsOf: extra)
                 }
             }
-
+            cache.flush()
             await emit(.volumeFinished(volume.url, skipped: skipped))
         }
 
+        cache.flush()
         await emit(.finished(partial: isPartial || cancelFlag.isSet()))
     }
 }

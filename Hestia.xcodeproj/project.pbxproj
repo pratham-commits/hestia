@@ -26,6 +26,10 @@
 		E9710AABAB1BF159B1C7D333 /* DirectoryWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DirectoryWalk.swift; sourceTree = "<group>"; };
 		4168DF0EEC1D6A45DDF46784 /* DiskScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskScanner.swift; sourceTree = "<group>"; };
 		35A0E354414FEA52282CE701 /* VolumeProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeProbe.swift; sourceTree = "<group>"; };
+		A11CACE01FILEIDENT000001 /* FileIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileIdentity.swift; sourceTree = "<group>"; };
+		A11CACE03SIZECACHE000001 /* SizeCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SizeCache.swift; sourceTree = "<group>"; };
+		A11CACE05FSEVENTSS000001 /* FolderChangeStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderChangeStream.swift; sourceTree = "<group>"; };
+		A11CACE07SCANWAITV000001 /* ScanWaitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanWaitView.swift; sourceTree = "<group>"; };
 		8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteSize.swift; sourceTree = "<group>"; };
 		E70527B0837C8ACE5019762F /* FileNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileNode.swift; sourceTree = "<group>"; };
 		81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KindGlyph.swift; sourceTree = "<group>"; };
@@ -55,6 +59,10 @@
 		EF0F55EAC8A0558B15259EE5 /* DirectoryWalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9710AABAB1BF159B1C7D333 /* DirectoryWalk.swift */; };
 		BB9EE9E6BBAD398528B64D17 /* DiskScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4168DF0EEC1D6A45DDF46784 /* DiskScanner.swift */; };
 		234758611CE2A04C0619115C /* VolumeProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35A0E354414FEA52282CE701 /* VolumeProbe.swift */; };
+		A11CACE02FILEIDENT000002 /* FileIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE01FILEIDENT000001 /* FileIdentity.swift */; };
+		A11CACE04SIZECACHE000002 /* SizeCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE03SIZECACHE000001 /* SizeCache.swift */; };
+		A11CACE06FSEVENTSS000002 /* FolderChangeStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE05FSEVENTSS000001 /* FolderChangeStream.swift */; };
+		A11CACE08SCANWAITV000002 /* ScanWaitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE07SCANWAITV000001 /* ScanWaitView.swift */; };
 		E076035857C861EFC786AF02 /* ByteSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */; };
 		D3E730CABF6252A7F32FBA5F /* FileNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70527B0837C8ACE5019762F /* FileNode.swift */; };
 		6E372EFE64AC7F8E88A07CDD /* KindGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */; };
@@ -68,6 +76,7 @@
 			children = (
 				A08AC0FDA0B612B1299FB737 /* AppState.swift */,
 				99C79F68BB9FFAF08039F080 /* HearthTheme.swift */,
+				A11CACE07SCANWAITV000001 /* ScanWaitView.swift */,
 				A52C33082046D791AA11F464 /* HestiaApp.swift */,
 				81D795CE29597F8B06DE0692 /* JobPlaceholderView.swift */,
 				DC0533B1426F12E7C005D785 /* RootView.swift */,
@@ -96,6 +105,9 @@
 			children = (
 				E9710AABAB1BF159B1C7D333 /* DirectoryWalk.swift */,
 				4168DF0EEC1D6A45DDF46784 /* DiskScanner.swift */,
+				A11CACE01FILEIDENT000001 /* FileIdentity.swift */,
+				A11CACE05FSEVENTSS000001 /* FolderChangeStream.swift */,
+				A11CACE03SIZECACHE000001 /* SizeCache.swift */,
 				35A0E354414FEA52282CE701 /* VolumeProbe.swift */,
 			);
 			path = Scanner;
@@ -158,6 +170,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				B3391EA224892AF03988BA31 /* AppState.swift in Sources */,
+				A11CACE08SCANWAITV000002 /* ScanWaitView.swift in Sources */,
+				A11CACE02FILEIDENT000002 /* FileIdentity.swift in Sources */,
+				A11CACE04SIZECACHE000002 /* SizeCache.swift in Sources */,
+				A11CACE06FSEVENTSS000002 /* FolderChangeStream.swift in Sources */,
 				F5E1F74CDBD41F7D82527F4D /* HearthTheme.swift in Sources */,
 				5F25C9A3AC832F3C51C8A48E /* HestiaApp.swift in Sources */,
 				A8D0B222A5238784F462BB15 /* JobPlaceholderView.swift in Sources */,
@@ -320,6 +336,7 @@
 				SWIFT_VERSION = 6.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				OTHER_LDFLAGS = "-lsqlite3";
 			};
 			name = Debug;
 		};
@@ -345,6 +362,7 @@
 				SWIFT_VERSION = 6.0;
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				OTHER_LDFLAGS = "-lsqlite3";
 			};
 			name = Release;
 		};

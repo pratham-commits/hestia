@@ -28,6 +28,14 @@ struct NodeDraft: Sendable, Hashable {
     var isInternal: Bool
     /// Whether the process can read this path.
     var isReadable: Bool
+    /// Volume UUID for the size cache. Empty when unknown.
+    var volumeUUID: String = ""
+    /// Inode for the size cache. Zero when unknown.
+    var inode: UInt64 = 0
+    /// Parent folder volume UUID.
+    var parentVolumeUUID: String?
+    /// Parent folder inode.
+    var parentInode: UInt64?
 }
 
 /// Immediate children of one folder, capped for the map.
@@ -57,6 +65,8 @@ enum DirectoryWalk {
         ".PKInstallSandboxManager",
         ".MobileBackups",
         ".vol",
+        ".nofollow",
+        ".resolve",
     ]
 
     /// Measures `url` and every folder under it.
@@ -113,13 +123,6 @@ enum DirectoryWalk {
             }
             return (node, skipped)
         case .needsChildren(let dirs, var totalPhysical, var totalLogical, var usedPhysical, var skipped):
-            await emit(
-                draft(
-                    url, parent: parent, size: totalPhysical, logical: totalLogical,
-                    physical: usedPhysical, kind: kind, readable: true
-                )
-            )
-
             let dirResults: [(NodeDraft, [SkippedPath])] = try await withThrowingTaskGroup(
                 of: (NodeDraft, [SkippedPath]).self
             ) { group in
@@ -290,6 +293,29 @@ enum DirectoryWalk {
         )
     }
 
+    /// Immediate files plus child folder URLs, using allocated size for files.
+    ///
+    /// - Throws: `CancellationError` when the calling task is cancelled.
+    static func measureImmediate(url: URL) throws -> (
+        filesPhysical: Int64,
+        filesLogical: Int64,
+        directories: [URL],
+        skipped: [SkippedPath]
+    ) {
+        switch try listFolder(
+            url: url,
+            parent: url.deletingLastPathComponent(),
+            volumeRoot: url,
+            kind: .folder,
+            depth: 1
+        ) {
+        case .finished:
+            return (0, 0, [], [])
+        case .needsChildren(let dirs, let physical, let logical, _, let skipped):
+            return (physical, logical, dirs, skipped)
+        }
+    }
+
     /// Lists files and folders in `url` without walking deeper.
     static func listImmediate(url: URL) -> ImmediateListing {
         let fm = FileManager()
@@ -413,6 +439,8 @@ enum DirectoryWalk {
         } else {
             name = url.lastPathComponent
         }
+        let identity = FileIdentity.record(for: url)
+        let parentIdentity = parent.flatMap { FileIdentity.record(for: $0) }
         return NodeDraft(
             url: url,
             parentURL: parent,
@@ -424,7 +452,11 @@ enum DirectoryWalk {
             capacity: nil,
             available: nil,
             isInternal: false,
-            isReadable: readable
+            isReadable: readable,
+            volumeUUID: identity?.volumeUUID ?? "",
+            inode: identity?.inode ?? 0,
+            parentVolumeUUID: parentIdentity?.volumeUUID,
+            parentInode: parentIdentity?.inode
         )
     }
 }

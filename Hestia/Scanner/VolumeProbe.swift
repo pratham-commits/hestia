@@ -20,6 +20,10 @@ struct VolumeDraft: Sendable, Hashable {
     var isInternal: Bool
     /// Format description such as APFS.
     var fileSystem: String
+    /// Whether the kernel treats this volume as local (not SMB/NFS).
+    var isLocal: Bool
+    /// Whether this looks like a Time Machine backup disk.
+    var isBackup: Bool
 }
 
 /// Lists mounted disks without walking files.
@@ -37,6 +41,7 @@ enum VolumeProbe {
             .volumeIsBrowsableKey,
             .volumeUUIDStringKey,
             .volumeLocalizedFormatDescriptionKey,
+            .volumeIsLocalKey,
         ]
         guard let urls = FileManager.default.mountedVolumeURLs(
             includingResourceValuesForKeys: keys,
@@ -63,6 +68,12 @@ enum VolumeProbe {
                 available = Int64(values.volumeAvailableCapacity ?? 0)
             }
             let name = values.volumeLocalizedName ?? values.volumeName ?? url.lastPathComponent
+            let format = values.volumeLocalizedFormatDescription ?? "APFS"
+            let pathLower = url.path.lowercased()
+            let isBackup = pathLower.contains("backups.backupdb")
+                || pathLower.contains(".timemachine")
+                || format.localizedCaseInsensitiveContains("Time Machine")
+            let isLocal = values.volumeIsLocal ?? true
             out.append(
                 VolumeDraft(
                     url: url,
@@ -70,7 +81,9 @@ enum VolumeProbe {
                     capacity: capacity,
                     available: available,
                     isInternal: values.volumeIsInternal ?? (url.path == "/"),
-                    fileSystem: values.volumeLocalizedFormatDescription ?? "APFS"
+                    fileSystem: format,
+                    isLocal: isLocal,
+                    isBackup: isBackup
                 )
             )
         }

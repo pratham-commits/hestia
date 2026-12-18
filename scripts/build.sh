@@ -16,6 +16,7 @@ swiftc -parse-as-library \
   -framework SwiftUI \
   -framework AppKit \
   -framework UniformTypeIdentifiers \
+  -lsqlite3 \
   -o "$BIN" \
   $(cat "$ROOT/build/swift-files.txt")
 

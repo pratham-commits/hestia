@@ -13,6 +13,8 @@ struct RootView: View {
         Group {
             if state.isShowingFullDiskAccessGate {
                 FullDiskAccessGate()
+            } else if state.isAwaitingInitialScan {
+                ScanWaitView()
             } else {
                 NavigationSplitView {
                     SidebarView()
