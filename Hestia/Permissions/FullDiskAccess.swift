@@ -12,9 +12,9 @@ enum FullDiskAccess {
     static func isGranted() -> Bool {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let canaries = [
-            URL(fileURLWithPath: "/Library/Application Support/com.apple.TCC/TCC.db"),
             home.appendingPathComponent("Library/Mail"),
             home.appendingPathComponent("Library/Messages"),
+            URL(fileURLWithPath: "/Library/Application Support/com.apple.TCC/TCC.db"),
             home.appendingPathComponent("Library/Safari/CloudAutoFillLevelDB"),
         ]
         var sawProtected = false
@@ -23,17 +23,20 @@ enum FullDiskAccess {
             let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
             if !exists { continue }
             sawProtected = true
-            if FileManager.default.isReadableFile(atPath: url.path) {
-                return true
-            }
-            // Listing a protected directory also fails without FDA.
-            if isDir.boolValue,
-               let _ = try? FileManager.default.contentsOfDirectory(atPath: url.path) {
+            if canRead(url, isDirectory: isDir.boolValue) {
                 return true
             }
         }
         // If none of the canaries exist (brand-new Mac), do not block the user.
         return !sawProtected
+    }
+
+    /// Opens or lists `url`. `isReadableFile` is a false negative on TCC.db.
+    private static func canRead(_ url: URL, isDirectory: Bool) -> Bool {
+        if isDirectory {
+            return (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil
+        }
+        return (try? FileHandle(forReadingFrom: url)) != nil
     }
 
     /// Opens Privacy & Security → Full Disk Access on macOS 14+.

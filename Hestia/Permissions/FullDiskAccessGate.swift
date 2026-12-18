@@ -26,9 +26,13 @@ struct FullDiskAccessGate: View {
             VStack(alignment: .leading, spacing: 6) {
                 step(1, "Click Open System Settings", dark: dark)
                 step(2, "Privacy & Security → Full Disk Access", dark: dark)
-                step(3, "Turn on Hestia", dark: dark)
-                step(4, "Return here", dark: dark)
+                step(3, "Click + and choose the app at the path below, then turn it on", dark: dark)
+                step(4, "If macOS asks you to quit, quit. Open this same app once. Do not toggle the switch again.", dark: dark)
             }
+            Text(Bundle.main.bundlePath)
+                .font(Hearth.mono(11))
+                .foregroundStyle(Hearth.muted(dark: dark))
+                .textSelection(.enabled)
             .padding(.vertical, 8)
             HStack(spacing: 12) {
                 Button("Open System Settings") {
@@ -48,7 +52,7 @@ struct FullDiskAccessGate: View {
                         .stroke(Hearth.hair(dark: dark), lineWidth: 1)
                 )
             }
-            Text("Partial scan keeps a banner on every section until Full Disk Access is granted and a rescan finishes. Skipped folders are listed as unreadable.")
+            Text("If this screen comes back after quit, click Continue with a partial scan. That is not a failed grant — it means this running copy is a new build. Partial scan keeps a banner until a matching Hestia.app stays on the list.")
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .padding(.top, 8)
