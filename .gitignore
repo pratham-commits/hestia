@@ -27,6 +27,7 @@ profile
 timeline.xctimeline
 playground.xcworkspace
 xcshareddata/WorkspaceSettings.xcsettings
-docs/mockups/__pycache__/
+docs/
+.cursorrules
 *.pyc
 .cursor/
