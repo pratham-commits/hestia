@@ -30,4 +30,6 @@ xcshareddata/WorkspaceSettings.xcsettings
 docs/
 .cursorrules
 *.pyc
-.cursor/
+.cursor/*
+!.cursor/skills/
+!.cursor/skills/**
