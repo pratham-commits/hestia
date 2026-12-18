@@ -147,7 +147,7 @@ final class TreemapNSView: NSView {
     private func hitDetail(at point: CGPoint, in tiles: [Tile]) -> Hit? {
         for tile in tiles.reversed() {
             if tile.expanded {
-                if tile.minus.contains(point) {
+                if tile.minus.insetBy(dx: -8, dy: -6).contains(point) {
                     return Hit(tile: tile, inHeader: true, inMinus: true)
                 }
                 if let child = hitDetail(at: point, in: tile.children) {
@@ -216,21 +216,35 @@ final class TreemapNSView: NSView {
         minusPath.line(to: CGPoint(x: minus.midX + 4, y: minus.midY))
         minusPath.stroke()
 
+        let sizeWidth: CGFloat = 76
         let nameRect = CGRect(
             x: minus.maxX + 6,
             y: tile.header.minY,
-            width: max(0, tile.header.maxX - 70 - minus.maxX),
+            width: max(0, tile.header.maxX - sizeWidth - 12 - minus.maxX),
             height: tile.header.height
         )
         drawString(tile.node.name, in: nameRect, color: text, size: 12, serif: true, icon: tile.node)
-        let sizeRect = CGRect(x: tile.header.maxX - 64, y: tile.header.minY, width: 58, height: tile.header.height)
+        let sizeRect = CGRect(
+            x: tile.header.maxX - sizeWidth - 8,
+            y: tile.header.minY,
+            width: sizeWidth,
+            height: tile.header.height
+        )
         drawString(ByteSize.format(tile.node.size), in: sizeRect, color: text, size: 11, serif: false, icon: nil, align: .right)
     }
 
     private func drawLabel(_ node: FileNode, in frame: CGRect, text: NSColor, dark: Bool) {
         let pad: CGFloat = 8
-        let nameRect = CGRect(x: frame.minX + pad, y: frame.minY + 6, width: frame.width - pad * 2, height: 18)
+        let showSize = frame.height >= 44
+        let nameHeight: CGFloat = showSize ? 18 : max(16, frame.height - 10)
+        let nameRect = CGRect(
+            x: frame.minX + pad,
+            y: frame.minY + 6,
+            width: frame.width - pad * 2,
+            height: nameHeight
+        )
         drawString(node.name, in: nameRect, color: text, size: frame.height < 64 ? 11 : 13, serif: true, icon: node)
+        guard showSize else { return }
         let sizeRect = CGRect(x: frame.minX + pad, y: frame.maxY - 22, width: frame.width - pad * 2, height: 16)
         drawString(ByteSize.format(node.size), in: sizeRect, color: text, size: 12, serif: false, icon: nil)
     }
@@ -294,7 +308,8 @@ final class TreemapNSView: NSView {
     private func isSystem(_ node: FileNode) -> Bool {
         let name = node.name
         return name == "System" || name == "private" || name == "usr" || name == "bin"
-            || name == "sbin" || name == "cores" || node.url.path == "/System"
+            || name == "sbin" || name == "cores" || name == "tmp" || name == "opt"
+            || node.url.path == "/System"
     }
 }
 
@@ -338,7 +353,7 @@ enum TreemapLayout {
         let open = nested.contains(node.url) && node.isDirectory
         if open {
             let header = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(headerHeight, frame.height))
-            let minus = CGRect(x: frame.minX + 6, y: frame.minY + 4, width: 26, height: 22)
+            let minus = CGRect(x: frame.minX + 6, y: frame.minY + 3, width: 28, height: 22)
             let nest = CGRect(
                 x: frame.minX + 3,
                 y: header.maxY,

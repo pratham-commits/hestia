@@ -47,7 +47,7 @@ struct StorageListView: View {
         if let rollup = state.node(at: parent), rollup.isRollup {
             kids = rollup.children
         } else {
-            kids = state.children(of: parent)
+            kids = state.displayChildren(of: parent)
         }
         for node in kids {
             out.append(OutlineRow(node: node, depth: depth))
@@ -109,7 +109,7 @@ private struct ListRow: View {
                     .monospacedDigit()
                     .foregroundStyle(Hearth.text(dark: dark))
             }
-            .padding(.vertical, 5)
+            .padding(.vertical, 7)
             .padding(.trailing, 8)
             .padding(.leading, 8 + CGFloat(depth) * 16)
             .background(selected ? Hearth.ember(dark: dark).opacity(0.16) : Color.clear)

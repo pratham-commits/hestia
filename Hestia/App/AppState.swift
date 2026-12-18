@@ -171,6 +171,36 @@ final class AppState {
         return ids.compactMap { nodes[$0] }.sorted { $0.size > $1.size }
     }
 
+    /// Children shown on the map and list. Drops duplicate paths, hidden
+    /// names, and empty Unix plumbing so labels have room.
+    func displayChildren(of url: URL) -> [FileNode] {
+        var seenPaths: Set<String> = []
+        var seenNames: Set<String> = []
+        var kept: [FileNode] = []
+        let isVolumeRoot = nodes[url]?.kind == .volume || url.path == "/"
+        let plumbing = ["Volumes", "dev", "cores", "tmp", "sbin", "bin"]
+        for node in children(of: url) {
+            if node.isRollup {
+                kept.append(node)
+                continue
+            }
+            if DirectoryWalk.skipNames.contains(node.name) { continue }
+            if node.name.hasPrefix(".") { continue }
+            if isVolumeRoot, plumbing.contains(node.name) { continue }
+            if isVolumeRoot, node.size < 1_000_000 { continue }
+            if node.size <= 0 { continue }
+            // Firmlinks list the same folder twice (`/sbin` and
+            // `/Volumes/Macintosh HD/sbin`). Keep the first, larger one.
+            let resolved = node.url.resolvingSymlinksInPath().standardizedFileURL.path
+            if seenPaths.contains(resolved) { continue }
+            if seenNames.contains(node.name) { continue }
+            seenPaths.insert(resolved)
+            seenNames.insert(node.name)
+            kept.append(node)
+        }
+        return kept
+    }
+
     /// Node stored for `url`, if the scan has produced one.
     func node(at url: URL) -> FileNode? {
         _ = treeRevision

@@ -21,10 +21,16 @@ struct StorageMapPane: View {
 
             crumbRow(dark: dark)
 
-            HStack(alignment: .firstTextBaseline) {
-                Text(node?.name ?? "Storage")
-                    .font(Hearth.title(28, display: true))
-                    .foregroundStyle(Hearth.text(dark: dark))
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(node?.name ?? "Storage")
+                        .font(Hearth.title(28, display: true))
+                        .foregroundStyle(Hearth.text(dark: dark))
+                    Text(totalCopy(node))
+                        .font(Hearth.ui(13))
+                        .monospacedDigit()
+                        .foregroundStyle(Hearth.muted(dark: dark))
+                }
                 Spacer()
                 Button("Refresh") { state.refreshCurrentFolder() }
                     .buttonStyle(.plain)
@@ -32,20 +38,11 @@ struct StorageMapPane: View {
                     .foregroundStyle(Hearth.ember(dark: dark))
                     .padding(.trailing, 10)
                 viewToggle(dark: dark)
-                Text(totalCopy(node))
-                    .font(Hearth.ui(13))
-                    .monospacedDigit()
-                    .foregroundStyle(Hearth.muted(dark: dark))
             }
-            .padding(.bottom, 8)
+            .padding(.bottom, 10)
 
             if state.isScanPartial {
                 partialBanner(dark: dark)
-            } else if state.scanPhase == .complete, node?.kind == .volume {
-                completeCopy(node)
-                    .font(Hearth.ui(13))
-                    .foregroundStyle(Hearth.muted(dark: dark))
-                    .padding(.bottom, 12)
             }
 
             if state.isListingCurrent, state.children(of: state.currentURL).isEmpty {
@@ -64,11 +61,11 @@ struct StorageMapPane: View {
                 if state.viewMode == .map {
                     GeometryReader { geo in
                         TreemapView(
-                            nodes: state.children(of: state.currentURL),
+                            nodes: state.displayChildren(of: state.currentURL),
                             nested: state.nested,
                             selected: state.selectedURL,
                             parentURL: state.currentURL,
-                            childrenOf: { state.children(of: $0) },
+                            childrenOf: { state.displayChildren(of: $0) },
                             onSelect: { state.selectedURL = $0.url },
                             onNest: { state.nest($0) },
                             onEnter: { state.enter($0) },
@@ -154,15 +151,14 @@ struct StorageMapPane: View {
     private func totalCopy(_ node: FileNode?) -> String {
         guard let node else { return "" }
         if let cap = node.capacity {
-            return ByteSize.formatUsed(node.size, of: cap) + (node.kind == .volume ? " used" : "")
+            var line = ByteSize.formatUsed(node.size, of: cap)
+            if node.kind == .volume { line += " used" }
+            if node.kind == .volume, state.scanPhase == .complete {
+                line += " · scan complete"
+            }
+            return line
         }
         return ByteSize.format(node.size) + " on disk"
-    }
-
-    private func completeCopy(_ node: FileNode?) -> Text {
-        let used = ByteSize.format(node?.size ?? 0)
-        let cap = node?.capacity.map { ByteSize.format($0) } ?? ""
-        return Text("\(used) of \(cap) used · scan complete")
     }
 
     private func partialBanner(dark: Bool) -> some View {
