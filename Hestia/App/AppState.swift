@@ -941,6 +941,9 @@ final class AppState {
         case .missingTool(let tool):
             return "\(tool) is not installed."
         case .failed(let message):
+            if DockerPruneCatalog.looksLikeDockerNotRunning(message) {
+                return "Docker is not running."
+            }
             return message
         }
     }

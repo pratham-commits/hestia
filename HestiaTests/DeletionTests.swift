@@ -91,6 +91,9 @@ enum DeletionTests {
         failed += check("docker catalog missing tool", dockerListingMissingTool())
         failed += check("docker prune run title is selected removals", dockerPruneRunTitle())
         failed += check("unchecked docker row is omitted from removal", dockerUncheckOmitsRemoval())
+        failed += check("docker listing daemon down is not a cryptic error", dockerListingDaemonDown())
+        failed += check("docker listing empty failure is not running", dockerListingEmptyFailure())
+        failed += check("ExternalRefusal copy is not error 2", dockerRefusalCopyIsPlain())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -596,5 +599,32 @@ enum DeletionTests {
         return commands == [.dockerReclaim(kind: .container, identifiers: ["abc123def456"])]
             && withVolume.contains(.dockerReclaim(kind: .volume, identifiers: ["pgdata"]))
             && DockerPruneCatalog.display(for: []).contains("Nothing selected")
+    }
+
+    static func dockerListingDaemonDown() -> Bool {
+        let loaded = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, _ in
+                throw ExternalRefusal.failed(
+                    "Cannot connect to the Docker daemon at unix:///Users/test/.colima/default/docker.sock. Is the docker daemon running?"
+                )
+            }
+        )
+        return loaded.items.isEmpty
+            && loaded.error == "Docker is not running."
+            && loaded.error?.contains("ExternalRefusal") != true
+    }
+
+    static func dockerListingEmptyFailure() -> Bool {
+        DockerPruneCatalog.listFailureCopy(from: ExternalRefusal.failed(""))
+            == "Docker is not running."
+    }
+
+    static func dockerRefusalCopyIsPlain() -> Bool {
+        let copy = ExternalRefusal.failed("Cannot connect to the Docker daemon").localizedDescription
+        return copy.contains("Cannot connect")
+            && !copy.contains("ExternalRefusal")
+            && !copy.contains("error 2")
     }
 }

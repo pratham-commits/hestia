@@ -81,7 +81,7 @@ enum DockerPruneCatalog {
             do {
                 found.append(contentsOf: parse(try run(docker, arguments)))
             } catch {
-                lastError = error.localizedDescription
+                lastError = listFailureCopy(from: error)
             }
         }
         for status in ["exited", "created", "dead"] {
@@ -218,6 +218,36 @@ enum DockerPruneCatalog {
                 detail: driver.isEmpty ? "unused volume" : "\(driver) volume"
             )
         }
+    }
+
+    /// Copy when a list call fails. Daemon-down is “not running”, never “error 2”.
+    static func listFailureCopy(from error: Error) -> String {
+        if let refusal = error as? ExternalRefusal {
+            switch refusal {
+            case .missingTool:
+                return "Docker is not installed."
+            case .failed(let message):
+                return looksLikeDockerNotRunning(message)
+                    ? "Docker is not running."
+                    : "Docker could not list unused items."
+            case .invalidName:
+                return "Docker could not list unused items."
+            }
+        }
+        return looksLikeDockerNotRunning(error.localizedDescription)
+            ? "Docker is not running."
+            : "Docker could not list unused items."
+    }
+
+    /// Docker CLI cannot talk to a daemon.
+    static func looksLikeDockerNotRunning(_ message: String) -> Bool {
+        let lower = message.lowercased()
+        if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if lower.contains("cannot connect") { return true }
+        if lower.contains("docker daemon") { return true }
+        if lower.contains("is the docker daemon running") { return true }
+        if lower.contains("connection refused") { return true }
+        return false
     }
 
     private static func rows(from output: String) -> [[String]] {

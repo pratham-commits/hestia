@@ -154,12 +154,12 @@ struct CommandPreviewSheet: View {
                 .font(Hearth.ui(13))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .padding(.vertical, 12)
-        } else if state.commandReclaimItems.isEmpty {
+        } else if state.commandReclaimItems.isEmpty, state.commandError == nil {
             Text("Nothing unused to prune.")
                 .font(Hearth.ui(13))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .padding(.vertical, 12)
-        } else {
+        } else if !state.commandReclaimItems.isEmpty {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(DockerReclaimKind.allCases, id: \.self) { kind in

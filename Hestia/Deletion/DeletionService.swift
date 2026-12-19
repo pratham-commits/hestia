@@ -340,11 +340,24 @@ enum ExternalCommand: Hashable, Sendable {
 }
 
 /// Why an external command was refused.
-enum ExternalRefusal: Error, Equatable {
+enum ExternalRefusal: Error, Equatable, LocalizedError {
     /// Formula or cask name failed the allowlist.
     case invalidName(String)
     /// `brew` or `docker` is not installed.
     case missingTool(String)
     /// The process ran and failed.
     case failed(String)
+
+    /// Human copy. Never Swift’s “ExternalRefusal error N”.
+    var errorDescription: String? {
+        switch self {
+        case .invalidName(let name):
+            return "\(name) is not a package name Hestia will pass to brew."
+        case .missingTool(let tool):
+            return "\(tool) is not installed."
+        case .failed(let message):
+            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "The command failed." : trimmed
+        }
+    }
 }
