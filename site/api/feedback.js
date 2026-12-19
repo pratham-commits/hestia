@@ -1,7 +1,7 @@
 // Server-only. Reads NOTION_TOKEN and NOTION_DATABASE_ID.
 // Writes one private Notion row. Never lists feedback.
 
-const NOTION_VERSION = "2022-06-28";
+const NOTION_VERSION = "2025-09-03";
 const MAX_MESSAGE = 4000;
 const TITLE_MAX = 80;
 const RICH_TEXT_MAX = 2000;
@@ -85,27 +85,6 @@ function parseMessage(body) {
   return { message };
 }
 
-let titleKeyCache = null;
-
-async function titleProperty(token, databaseId) {
-  if (titleKeyCache) return titleKeyCache;
-  const res = await fetch(
-    `https://api.notion.com/v1/databases/${databaseId}`,
-    { headers: notionHeaders(token) },
-  );
-  if (!res.ok) {
-    console.error("notion database", res.status);
-    throw new Error("database");
-  }
-  const db = await res.json();
-  const entry = Object.entries(db.properties || {}).find(
-    ([, prop]) => prop && prop.type === "title",
-  );
-  if (!entry) throw new Error("title");
-  titleKeyCache = entry[0];
-  return titleKeyCache;
-}
-
 function pageChildren(message) {
   return richTextChunks(message).map((content) => ({
     object: "block",
@@ -114,6 +93,19 @@ function pageChildren(message) {
       rich_text: [{ type: "text", text: { content } }],
     },
   }));
+}
+
+function titleKeyFrom(properties) {
+  const entry = Object.entries(properties || {}).find(
+    ([, prop]) => prop && prop.type === "title",
+  );
+  return entry ? entry[0] : "Name";
+}
+
+async function notionGet(token, path) {
+  return fetch(`https://api.notion.com/v1/${path}`, {
+    headers: notionHeaders(token),
+  });
 }
 
 async function createPage(token, body) {
@@ -128,24 +120,46 @@ async function createPage(token, body) {
   }
 }
 
+async function writeToDataSource(token, dataSourceId, message) {
+  const dsRes = await notionGet(token, `data_sources/${dataSourceId}`);
+  const ds = dsRes.ok ? await dsRes.json() : {};
+  const titleKey = titleKeyFrom(ds.properties);
+  await createPage(token, {
+    parent: { type: "data_source_id", data_source_id: dataSourceId },
+    properties: {
+      [titleKey]: {
+        title: [{ type: "text", text: { content: titleFrom(message) } }],
+      },
+    },
+    children: pageChildren(message),
+  });
+}
+
 async function writeNotion(token, rawId, message) {
   const id = notionId(rawId);
-  const children = pageChildren(message);
-  const title = [{ type: "text", text: { content: titleFrom(message) } }];
-  try {
-    const titleKey = await titleProperty(token, id);
-    await createPage(token, {
-      parent: { database_id: id },
-      properties: { [titleKey]: { title } },
-      children,
-    });
-  } catch {
-    await createPage(token, {
-      parent: { page_id: id },
-      properties: { title: { title } },
-      children,
-    });
+  const dbRes = await notionGet(token, `databases/${id}`);
+  if (dbRes.ok) {
+    const db = await dbRes.json();
+    const dataSourceId = db.data_sources?.[0]?.id;
+    if (!dataSourceId) throw new Error("data_source");
+    await writeToDataSource(token, dataSourceId, message);
+    return;
   }
+  console.error("notion database", dbRes.status);
+  const pageRes = await notionGet(token, `pages/${id}`);
+  if (!pageRes.ok) {
+    console.error("notion page", pageRes.status);
+    throw new Error("not_connected");
+  }
+  await createPage(token, {
+    parent: { page_id: id },
+    properties: {
+      title: {
+        title: [{ type: "text", text: { content: titleFrom(message) } }],
+      },
+    },
+    children: pageChildren(message),
+  });
 }
 
 export default async function handler(req, res) {
