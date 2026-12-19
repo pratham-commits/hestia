@@ -81,10 +81,10 @@ enum ShrineIcon: String, Sendable {
         case .mark:
             stroke(ctx, "M5.2 13.2 16 4.6 26.8 13.2", width: 1.7)
             stroke(ctx, "M8 13.4V26.2h16V13.4", width: 1.65)
-            path(ctx, "M12.2 26.2v-7.1c0-2.1 1.7-3.6 3.8-3.6s3.8 1.5 3.8 3.6v7.1", width: 1.6, fill: filled)
+            // Doorway stays an opening. Filling it made the fire look like a candle.
+            stroke(ctx, "M12.2 26.2v-7.1c0-2.1 1.7-3.6 3.8-3.6s3.8 1.5 3.8 3.6v7.1", width: 1.6)
             stroke(ctx, "M6.4 26.2h19.2", width: 1.7)
-            stroke(ctx, "M16 18.4c-.15-2.8 1.1-5.1 2.2-6.2.9 1.4 1.2 3.1.4 6.1", width: 1.45)
-            stroke(ctx, "M13.8 19.2c.2-1.7-.4-3-.1-3.2", width: 1.2)
+            paintHearthFlame(ctx, filled: filled)
             rect(ctx, x: 7.4, y: 27.2, w: 5.2, h: 2.2, rx: 0.4, width: 1.15, fill: filled)
             rect(ctx, x: 13.4, y: 27.2, w: 5.2, h: 2.2, rx: 0.4, width: 1.15, fill: filled)
             rect(ctx, x: 19.4, y: 27.2, w: 5.2, h: 2.2, rx: 0.4, width: 1.15, fill: filled)
@@ -133,6 +133,17 @@ enum ShrineIcon: String, Sendable {
             ctx.strokePath()
             stroke(ctx, "M7.6 11.2h8.7M7.6 14.4h6.2M7.6 17.4h4.4", width: 1.3)
         }
+    }
+
+    /// Hearth flame: sharp tip, wide round base. A point at both ends
+    /// reads as a leaf; fire only tapers at the top.
+    private func paintHearthFlame(_ ctx: CGContext, filled: Bool) {
+        path(
+            ctx,
+            "M16 16.35C18.55 18.7 19.55 21.35 18.25 23.55C17.35 24.85 14.65 24.85 13.75 23.55C12.45 21.35 13.45 18.7 16 16.35Z",
+            width: 1.4,
+            fill: filled
+        )
     }
 
     private func stroke(_ ctx: CGContext, _ d: String, width: CGFloat) {
