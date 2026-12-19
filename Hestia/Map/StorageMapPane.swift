@@ -141,30 +141,52 @@ struct StorageMapPane: View {
                     }
                     let last = i == crumbs.count - 1
                     if last {
-                        Button(crumb.name) { copyFinderPath() }
+                        Button(crumb.name) { state.copyFinderPath(crumb.url) }
                             .buttonStyle(.plain)
-                            .foregroundStyle(Hearth.text(dark: dark))
+                            .foregroundStyle(
+                                state.copiedPathNotice == nil
+                                    ? Hearth.text(dark: dark)
+                                    : Hearth.ember(dark: dark)
+                            )
+                            .contentShape(Rectangle())
                             .help("Copy path")
                             .accessibilityLabel("Copy path")
                     } else {
-                        Button(crumb.name) { state.enter(crumb.url) }
+                        Button(crumb.name) {
+                            state.copyFinderPath(crumb.url)
+                            state.enter(crumb.url)
+                        }
                             .buttonStyle(.plain)
                             .foregroundStyle(Hearth.ember(dark: dark))
+                            .contentShape(Rectangle())
                     }
                 }
             }
             .font(Hearth.ui(12))
-            Spacer()
+            .contentShape(Rectangle())
+            .onTapGesture { state.copyFinderPath(state.currentURL) }
+            Spacer(minLength: 8)
+            if let notice = state.copiedPathNotice {
+                Text(notice)
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.ember(dark: dark))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 2)
+                    .background(
+                        Hearth.ashFill(dark: dark),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .stroke(Hearth.hair(dark: dark), lineWidth: 1)
+                    )
+                    .accessibilityLabel(notice)
+                    .accessibilityIdentifier("copied-path-notice")
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeInOut(duration: 0.15), value: state.copiedPathNotice)
         .padding(.bottom, 8)
-    }
-
-    /// Copies the current folder path for Finder Go to Folder.
-    private func copyFinderPath() {
-        guard let path = HestiaURLs.finderPastePath(for: state.currentURL) else { return }
-        let board = NSPasteboard.general
-        board.clearContents()
-        board.setString(path, forType: .string)
     }
 
     private func viewToggle(dark: Bool) -> some View {
@@ -212,7 +234,7 @@ struct StorageMapPane: View {
                             .font(Hearth.ui(12))
                             .foregroundStyle(Hearth.text(dark: dark))
                     }
-                    if let summary = SkippedPath.summaryLine(state.skipped) {
+                    if let summary = SkippedPath.summaryLine(state.skipped, under: state.currentURL) {
                         Text(summary)
                             .font(Hearth.ui(12))
                             .foregroundStyle(
@@ -251,7 +273,11 @@ struct StorageMapPane: View {
                 }
             }
             if state.skippedListExpanded, !state.skippedChecklist.isEmpty {
-                SkippedFolderListView(items: state.skippedChecklist, dark: dark)
+                SkippedFolderListView(
+                    items: state.skippedChecklist,
+                    dark: dark,
+                    hasFullDiskAccess: state.hasFullDiskAccess
+                )
             }
         }
         .padding(.horizontal, 10)

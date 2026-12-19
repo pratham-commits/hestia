@@ -93,14 +93,19 @@ struct SkippedPath: Identifiable, Hashable, Sendable {
     }
 
     /// Line under the name: why this folder was skipped.
-    var displayReason: String {
+    var displayReason: String { displayReason(hasFullDiskAccess: false) }
+
+    /// Line under the name: why this folder was skipped.
+    ///
+    /// When Full Disk Access is already on, a TCC-path skip is POSIX, not FDA.
+    func displayReason(hasFullDiskAccess: Bool) -> String {
         switch reason {
         case "other volume":
             return "On another volume"
         case "sip":
             return "Protected by SIP"
         case "full disk access":
-            return "Needs Full Disk Access"
+            return hasFullDiskAccess ? "Permission denied" : "Needs Full Disk Access"
         case "permission":
             return "Permission denied"
         default:
@@ -191,27 +196,31 @@ struct SkippedPath: Identifiable, Hashable, Sendable {
     /// Unique skipped folders, parents only, path order.
     ///
     /// If Mail is skipped, Mail/V3 is not listed again. Same URL twice
-    /// collapses to one row.
-    static func checklist(_ skipped: [SkippedPath]) -> [SkippedPath] {
+    /// collapses to one row. Nested map folders only see skips under that
+    /// folder, so Macintosh HD's `/private/var` rows do not follow you into
+    /// Application Support. `/private/var/folders` is per-user cache noise.
+    static func checklist(_ skipped: [SkippedPath], under current: URL? = nil) -> [SkippedPath] {
         var seen: Set<URL> = []
         var unique: [SkippedPath] = []
         for item in skipped where seen.insert(item.url).inserted {
+            if isHiddenSystemSkip(item.url) { continue }
             unique.append(item)
         }
         let sorted = unique.sorted {
             $0.url.path.localizedCaseInsensitiveCompare($1.url.path) == .orderedAscending
         }
-        return sorted.filter { item in
+        let scoped = scopedSkips(sorted, under: current)
+        return scoped.filter { item in
             let path = item.url.path
-            return !sorted.contains { parent in
+            return !scoped.contains { parent in
                 parent.url != item.url && path.hasPrefix(parent.url.path + "/")
             }
         }
     }
 
     /// Banner count: "3 folders could not be read."
-    static func summaryLine(_ skipped: [SkippedPath]) -> String? {
-        let rows = checklist(skipped)
+    static func summaryLine(_ skipped: [SkippedPath], under current: URL? = nil) -> String? {
+        let rows = checklist(skipped, under: current)
         switch rows.count {
         case 0:
             return nil
@@ -219,6 +228,23 @@ struct SkippedPath: Identifiable, Hashable, Sendable {
             return "1 folder could not be read."
         default:
             return "\(rows.count) folders could not be read."
+        }
+    }
+
+    /// Per-user cache dirs that fail POSIX by design. Not a user unread folder.
+    static func isHiddenSystemSkip(_ url: URL) -> Bool {
+        let path = url.path
+        return path == "/private/var/folders" || path.hasPrefix("/private/var/folders/")
+    }
+
+    /// Whole-disk skips stay on the volume root. Deeper folders see only their tree.
+    static func scopedSkips(_ skipped: [SkippedPath], under current: URL?) -> [SkippedPath] {
+        guard let current, current != HestiaURLs.volumes else { return skipped }
+        let currentPath = current.path
+        if currentPath == "/" { return skipped }
+        return skipped.filter { item in
+            let path = item.url.path
+            return path == currentPath || path.hasPrefix(currentPath + "/")
         }
     }
 }

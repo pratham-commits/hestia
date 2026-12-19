@@ -9,6 +9,8 @@ struct SkippedFolderListView: View {
     var items: [SkippedPath]
     /// Light or dark hearth colors.
     var dark: Bool
+    /// When true, a TCC-path skip is shown as permission, not Full Disk Access.
+    var hasFullDiskAccess = false
     /// Home folder used to shorten paths to `~`.
     var home: URL = FileManager.default.homeDirectoryForCurrentUser
 
@@ -41,14 +43,14 @@ struct SkippedFolderListView: View {
                         .foregroundStyle(Hearth.muted(dark: dark))
                         .lineLimit(1)
                     Spacer(minLength: 8)
-                    Text(item.displayReason)
+                    Text(item.displayReason(hasFullDiskAccess: hasFullDiskAccess))
                         .font(Hearth.mono(11))
                         .foregroundStyle(Hearth.muted(dark: dark))
                         .lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(
-                    "\(item.title), \(item.displayLocation(home: home)), \(item.displayReason)"
+                    "\(item.title), \(item.displayLocation(home: home)), \(item.displayReason(hasFullDiskAccess: hasFullDiskAccess))"
                 )
                 .accessibilityIdentifier("skipped-folder-\(item.title)")
                 .help(item.url.path)
