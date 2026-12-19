@@ -57,6 +57,23 @@ enum LayoutSelfTest {
         failed += check("Leftovers catalog skips display names", leftoversSkipDisplayName())
         failed += check("Large files honors the 100 MB floor", largeFilesFloor())
         failed += check("Homebrew command is not Trash", homebrewCommandIsNotTrash())
+        failed += check("click in empty space does not nest", clickMissDoesNothing())
+        failed += check("file tile click does not nest", fileClickDoesNotNest())
+        failed += check("many siblings still fit", scaleManySiblings())
+        failed += check("list expand twice collapses", listExpandToggles())
+        failed += check("select two items then drop one", selectTwoThenDropOne())
+        failed += check("empty selection cannot open Trash", emptySelectionNoTrash())
+        failed += check("volume and rollup cannot go to Trash", canTrashRejectsVolumeAndRollup())
+        failed += check("protected path stays out of the Trash sheet", beginTrashSkipsProtected())
+        failed += check("lab file Trash preview then cancel", labTrashPreviewCancels())
+        failed += check("opening a job cancels Trash and command", openJobCancelsSheets())
+        failed += check("every job can open", everyJobOpens())
+        failed += check("leftover why-line on the Trash sheet", leftoversTrashWhy())
+        failed += check("large files why-line on the Trash sheet", largeFilesTrashWhy())
+        failed += check("developer junk why-line on the Trash sheet", developerJunkTrashWhy())
+        failed += check("plugin why-line on the Trash sheet", pluginsTrashWhy())
+        failed += check("command sheet is not Trash", commandSheetIsNotTrash())
+        failed += check("second command confirm does not run yet", commandSecondConfirmDoesNotRun())
         return failed == 0
     }
 
@@ -493,6 +510,241 @@ enum LayoutSelfTest {
         return command.display == "brew uninstall --zap node"
             && command.warning.contains("not Trash")
             && !command.warning.localizedCaseInsensitiveContains("Move to Trash")
+    }
+
+    private static func clickMissDoesNothing() -> Bool {
+        let root = fixture()
+        let view = makeView(root: root)
+        var nested = false
+        var entered = false
+        view.onNest = { _ in nested = true }
+        view.onEnter = { _ in entered = true }
+        view.handleClick(at: CGPoint(x: -20, y: -20), clickCount: 1)
+        waitForSingleClick()
+        return !nested && !entered
+    }
+
+    private static func fileClickDoesNotNest() -> Bool {
+        let clip = file("clip.mov", "/clip.mov", 150_000_000, .file)
+        let folder = file("Downloads", "/Downloads", 150_000_000, .folder, [clip])
+        let view = makeView(root: folder)
+        var nested = false
+        view.onNest = { _ in nested = true }
+        guard let tile = view.tiles.first(where: { $0.node.name == "clip.mov" }) else { return false }
+        view.handleClick(at: CGPoint(x: tile.frame.midX, y: tile.frame.midY), clickCount: 1)
+        waitForSingleClick()
+        return !nested
+    }
+
+    private static func scaleManySiblings() -> Bool {
+        let tiny = (0..<24).map { i in
+            file("tiny-\(i)", "/tiny-\(i)", Int64(100_000 + i), .folder)
+        }
+        let huge = file("huge", "/huge", 200_000_000_000, .folder)
+        let root = file("disk", "/", 201_000_000_000, .volume, [huge] + tiny)
+        let view = makeView(root: root, size: CGSize(width: 1200, height: 800))
+        dump(view, name: "map-scale-siblings.png")
+        return view.tiles.count == 25 && fits(view.tiles, in: view.bounds, nestedMin: false)
+    }
+
+    @MainActor
+    private static func listExpandToggles() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.setView(.list)
+        guard let users = state.children(of: state.currentURL).first(where: { $0.name == "Users" }) else {
+            return false
+        }
+        state.toggleListExpansion(of: users.url)
+        let opened = state.listOpen.contains(users.url)
+        state.toggleListExpansion(of: users.url)
+        return opened && !state.listOpen.contains(users.url)
+    }
+
+    @MainActor
+    private static func selectTwoThenDropOne() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        let kids = state.children(of: state.currentURL)
+        guard kids.count >= 2 else { return false }
+        state.beginSelecting()
+        state.toggleSelection(of: kids[0])
+        state.toggleSelection(of: kids[1])
+        let two = state.selectedURLs.count == 2
+        state.toggleSelection(of: kids[0])
+        return two && state.selectedURLs == Set([kids[1].url]) && state.isSelecting
+    }
+
+    @MainActor
+    private static func emptySelectionNoTrash() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.beginTrash(of: [])
+        return state.trashPreview.isEmpty
+    }
+
+    @MainActor
+    private static func canTrashRejectsVolumeAndRollup() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        guard let root = state.currentNode else { return false }
+        let other = FileNode.makeRollup(named: "other", parent: root.url, nodes: root.children)
+        return !state.canTrash(root) && !state.canTrash(other)
+    }
+
+    @MainActor
+    private static func beginTrashSkipsProtected() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        let system = file("System", "/System", 22_000_000_000, .folder)
+        state.beginTrash(of: system)
+        return state.trashPreview.isEmpty
+    }
+
+    @MainActor
+    private static func labTrashPreviewCancels() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-ui-trash-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let fileURL = dir.appendingPathComponent("keep-me.txt")
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("keep".utf8).write(to: fileURL)
+        } catch {
+            return false
+        }
+        let node = file("keep-me.txt", fileURL.path, 4, .file)
+        let state = AppState()
+        state.installTestTree(file("disk", "/", 4, .volume, [node]))
+        guard let live = state.node(at: fileURL) else { return false }
+        state.beginTrash(of: live)
+        let opened = state.trashPreview.map(\.url) == [fileURL]
+        state.cancelTrash()
+        let stillThere = fm.fileExists(atPath: fileURL.path)
+        return opened && state.trashPreview.isEmpty && stillThere
+    }
+
+    @MainActor
+    private static func openJobCancelsSheets() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-ui-job-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let fileURL = dir.appendingPathComponent("keep-me.txt")
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("keep".utf8).write(to: fileURL)
+        } catch {
+            return false
+        }
+        let node = file("keep-me.txt", fileURL.path, 4, .file)
+        let state = AppState()
+        state.installTestTree(file("disk", "/", 4, .volume, [node]))
+        guard let live = state.node(at: fileURL) else { return false }
+        state.beginSelecting()
+        state.toggleSelection(of: live)
+        state.beginTrash(of: live)
+        state.beginCommand(.dockerPrune(volumes: false))
+        state.openJob(.homebrew)
+        return state.job == .homebrew
+            && state.trashPreview.isEmpty
+            && state.commandPreview == nil
+            && !state.isSelecting
+    }
+
+    @MainActor
+    private static func everyJobOpens() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        let jobs: [JobSection] = [
+            .storage, .applications, .leftovers, .largeFiles, .developer, .homebrew, .plugins,
+        ]
+        for job in jobs {
+            state.job = job
+            if state.job != job { return false }
+        }
+        return jobs.allSatisfy(\.isBuilt)
+    }
+
+    @MainActor
+    private static func leftoversTrashWhy() -> Bool {
+        jobTrashWhy(
+            .leftovers,
+            urlName: "com.gone.app",
+            expected: "bundle ID equals this folder or file name · app not installed"
+        )
+    }
+
+    @MainActor
+    private static func largeFilesTrashWhy() -> Bool {
+        jobTrashWhy(.largeFiles, urlName: "clip.mov", expected: "100 MB or larger")
+    }
+
+    @MainActor
+    private static func developerJunkTrashWhy() -> Bool {
+        jobTrashWhy(.developer, urlName: "node_modules", expected: "named developer folder")
+    }
+
+    @MainActor
+    private static func pluginsTrashWhy() -> Bool {
+        jobTrashWhy(
+            .plugins,
+            urlName: "app.hestia.labagent.plist",
+            expected: "User-domain plugin or service"
+        )
+    }
+
+    @MainActor
+    private static func jobTrashWhy(_ job: JobSection, urlName: String, expected: String) -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-ui-why-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let fileURL = dir.appendingPathComponent(urlName)
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: fileURL)
+        } catch {
+            return false
+        }
+        let node = file(urlName, fileURL.path, 4, .file)
+        let state = AppState()
+        state.installTestTree(file("disk", "/", 4, .volume, [node]))
+        state.job = job
+        guard let live = state.node(at: fileURL) else { return false }
+        state.beginTrash(of: live)
+        let why = state.trashPreview.first?.why
+        state.cancelTrash()
+        return why == expected
+    }
+
+    @MainActor
+    private static func commandSheetIsNotTrash() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.job = .homebrew
+        state.beginCommand(.brewUninstall(name: "node", zap: true))
+        let preview = state.commandPreview
+        state.cancelCommand()
+        return preview?.display == "brew uninstall --zap node"
+            && preview?.warning.contains("not Trash") == true
+            && state.commandPreview == nil
+            && state.trashPreview.isEmpty
+    }
+
+    @MainActor
+    private static func commandSecondConfirmDoesNotRun() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.beginCommand(.dockerPrune(volumes: false))
+        state.requestCommandRun()
+        return state.commandAwaitingSecondConfirm
+            && state.commandPreview != nil
+            && !state.commandBusy
     }
 
     private static func appsFixture() -> FileNode {
