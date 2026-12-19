@@ -74,7 +74,10 @@ struct LeftoversPane: View {
                     .padding(.bottom, 8)
             }
 
-            if state.isListingLeftovers, groups.isEmpty {
+            if JobListStatus.showsLoadingBanner(
+                isListing: state.isListingLeftovers,
+                isEmpty: groups.isEmpty
+            ) {
                 Text("Reading leftovers…")
                     .font(Hearth.ui(12))
                     .foregroundStyle(Hearth.muted(dark: dark))
@@ -223,14 +226,13 @@ struct LeftoversPane: View {
     }
 
     private func emptyCopy(dark: Bool) -> some View {
-        let text: String
-        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            text = "No leftovers match."
-        } else if state.isListingLeftovers {
-            text = "Reading leftovers…"
-        } else {
-            text = "No leftovers of gone apps. Matching is exact bundle ID or a known path only."
-        }
+        let text = JobListStatus.emptyText(
+            query: query,
+            isListing: state.isListingLeftovers,
+            loading: "Reading leftovers…",
+            noMatch: "No leftovers match.",
+            idle: "No leftovers of gone apps. Matching is exact bundle ID or a known path only."
+        )
         return Text(text)
             .font(Hearth.ui(13))
             .foregroundStyle(Hearth.muted(dark: dark))

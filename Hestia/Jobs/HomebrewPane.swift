@@ -66,7 +66,10 @@ struct HomebrewPane: View {
                 )
                 .padding(.bottom, 10)
 
-            if state.isListingHomebrew {
+            if JobListStatus.showsLoadingBanner(
+                isListing: state.isListingHomebrew,
+                isEmpty: packages.isEmpty
+            ) {
                 Text("Reading brew list…")
                     .font(Hearth.ui(12))
                     .foregroundStyle(Hearth.muted(dark: dark))
@@ -155,14 +158,18 @@ struct HomebrewPane: View {
 
     private func emptyCopy(dark: Bool) -> some View {
         let text: String
-        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            text = "No packages match."
-        } else if state.isListingHomebrew {
-            text = "Reading brew list…"
-        } else if state.homebrewError != nil {
+        if state.homebrewError != nil,
+           query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           !state.isListingHomebrew {
             text = "Homebrew did not return a list."
         } else {
-            text = "No formulae or casks."
+            text = JobListStatus.emptyText(
+                query: query,
+                isListing: state.isListingHomebrew,
+                loading: "Reading brew list…",
+                noMatch: "No packages match.",
+                idle: "No formulae or casks."
+            )
         }
         return Text(text)
             .font(Hearth.ui(13))

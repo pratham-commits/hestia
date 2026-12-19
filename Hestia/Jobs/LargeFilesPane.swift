@@ -76,7 +76,10 @@ struct LargeFilesPane: View {
                 )
                 .padding(.bottom, 10)
 
-            if state.isListingLargeFiles {
+            if JobListStatus.showsLoadingBanner(
+                isListing: state.isListingLargeFiles,
+                isEmpty: files.isEmpty
+            ) {
                 Text("Looking for files 100 MB and up…")
                     .font(Hearth.ui(12))
                     .foregroundStyle(Hearth.muted(dark: dark))
@@ -149,14 +152,13 @@ struct LargeFilesPane: View {
     }
 
     private func emptyCopy(dark: Bool) -> some View {
-        let text: String
-        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            text = "No large files match."
-        } else if state.isListingLargeFiles {
-            text = "Looking for files 100 MB and up…"
-        } else {
-            text = "No files 100 MB or larger in Downloads, Shared, or the trash lab."
-        }
+        let text = JobListStatus.emptyText(
+            query: query,
+            isListing: state.isListingLargeFiles,
+            loading: "Looking for files 100 MB and up…",
+            noMatch: "No large files match.",
+            idle: "No files 100 MB or larger in Downloads, Shared, or the trash lab."
+        )
         return Text(text)
             .font(Hearth.ui(13))
             .foregroundStyle(Hearth.muted(dark: dark))
