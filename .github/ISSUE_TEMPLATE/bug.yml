@@ -1,0 +1,38 @@
+name: Facing issues
+description: Something in Hestia is wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Needs a GitHub account. This report is public.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, and what went wrong.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: From the site, or About Hestia.
+      placeholder: 0.0.3
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS
+      description: Apple menu → About This Mac.
+      placeholder: 15.2
+    validations:
+      required: true
+  - type: upload
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Use GitHub’s own upload control.
+    validations:
+      required: false
+      accept: ".png,.jpg,.jpeg,.gif,.webp"

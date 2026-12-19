@@ -117,8 +117,49 @@ const jsonLd = {
         <p class="lede">See what takes space.</p>
       </header>
       <slot />
+
+      <footer class="foot">
+        <p>
+          <a
+            href="https://github.com/pratham-commits/hestia/issues/new?template=bug.yml"
+            >Facing issues</a>
+          ·
+          <button
+            type="button"
+            class="quiet"
+            data-feedback-toggle
+            aria-expanded="false"
+            aria-controls="feedback-form">Give feedback</button>
+          ·
+          <a href="https://github.com/pratham-commits/hestia">Source</a>
+        </p>
+        <form id="feedback-form" class="feedback" data-feedback hidden>
+          <label class="vh" for="feedback-note">Your note</label>
+          <textarea
+            id="feedback-note"
+            name="message"
+            required
+            maxlength="4000"
+            rows="4"
+            placeholder="A short note."></textarea>
+          <input
+            class="hp"
+            type="text"
+            name="website"
+            tabindex="-1"
+            autocomplete="off"
+            aria-hidden="true"
+          />
+          <button type="submit">Send</button>
+          <p class="feedback-status" data-feedback-status role="status"></p>
+        </form>
+        <p>
+          PolyForm Noncommercial 1.0.0. Personal use is allowed. Selling is not.
+        </p>
+      </footer>
     </main>
     <script is:inline src="/counts.js"></script>
+    <script is:inline src="/feedback.js"></script>
     <script defer src="/_vercel/insights/script.js"></script>
     <SpeedInsights />
   </body>
