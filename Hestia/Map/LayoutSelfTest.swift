@@ -40,6 +40,8 @@ enum LayoutSelfTest {
         failed += check("confirmed trash leaves select mode", trashConfirmLeavesSelectMode())
         failed += check("double click header enters", clickEnters())
         failed += check("minus collapses nest", clickMinus())
+        failed += check("header click collapses nest", headerClickCollapses())
+        failed += check("header double click enters without collapse", headerDoubleClickEntersWithoutCollapse())
         failed += check("enter then back via AppState", enterAndBack())
         failed += check("list expand does not enter", listExpandStays())
         failed += check("eight tiny siblings stay labeled", manyTinySiblings())
@@ -314,7 +316,38 @@ enum LayoutSelfTest {
         view.onCollapse = { collapsed = $0 }
         guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
         view.handleClick(at: CGPoint(x: users.minus.midX, y: users.minus.midY), clickCount: 1)
+        waitForSingleClick()
         return collapsed?.path == "/Users"
+    }
+
+    private static func headerClickCollapses() -> Bool {
+        let root = fixture()
+        let usersURL = URL(fileURLWithPath: "/Users")
+        let view = makeView(root: root, nested: [usersURL])
+        var collapsed: URL?
+        var enteredURL: URL?
+        view.onCollapse = { collapsed = $0 }
+        view.onEnter = { enteredURL = $0.url }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        view.handleClick(at: CGPoint(x: users.header.midX, y: users.header.midY), clickCount: 1)
+        waitForSingleClick()
+        return collapsed?.path == "/Users" && enteredURL == nil
+    }
+
+    private static func headerDoubleClickEntersWithoutCollapse() -> Bool {
+        let root = fixture()
+        let usersURL = URL(fileURLWithPath: "/Users")
+        let view = makeView(root: root, nested: [usersURL])
+        var collapsed: URL?
+        var enteredURL: URL?
+        view.onCollapse = { collapsed = $0 }
+        view.onEnter = { enteredURL = $0.url }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        let point = CGPoint(x: users.header.midX, y: users.header.midY)
+        view.handleClick(at: point, clickCount: 1)
+        view.handleClick(at: point, clickCount: 2)
+        waitForSingleClick()
+        return enteredURL?.path == "/Users" && collapsed == nil
     }
 
     @MainActor

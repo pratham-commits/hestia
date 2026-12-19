@@ -127,13 +127,6 @@ final class TreemapNSView: NSView {
     func handleClick(at point: CGPoint, clickCount: Int, commandKey: Bool = false) {
         guard let hit = hitDetail(at: point, in: tiles) else { return }
 
-        if hit.inMinus {
-            clickWork?.cancel()
-            clickWork = nil
-            onCollapse?(hit.tile.node.url)
-            return
-        }
-
         if clickCount >= 2 {
             clickWork?.cancel()
             clickWork = nil
@@ -147,6 +140,17 @@ final class TreemapNSView: NSView {
             clickWork?.cancel()
             clickWork = nil
             onToggleSelect?(hit.tile.node)
+            return
+        }
+
+        // Nested header / minus: wait so a double-click can enter instead.
+        if hit.tile.expanded, hit.inHeader {
+            clickWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                self?.onCollapse?(hit.tile.node.url)
+            }
+            clickWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + FolderClickTiming.singleClickDelay, execute: work)
             return
         }
 
@@ -187,7 +191,7 @@ final class TreemapNSView: NSView {
                     return Hit(tile: tile, inHeader: true, inMinus: false)
                 }
                 if tile.frame.contains(point) {
-                    return Hit(tile: tile, inHeader: true, inMinus: false)
+                    return Hit(tile: tile, inHeader: false, inMinus: false)
                 }
             } else if tile.frame.contains(point) {
                 return Hit(tile: tile, inHeader: false, inMinus: false)
