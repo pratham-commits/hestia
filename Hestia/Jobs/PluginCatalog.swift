@@ -80,10 +80,11 @@ enum PluginCatalog {
     /// Whether listing `url` should keep every child.
     static func shouldListEveryChild(
         of url: URL,
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        lab: URL = HestiaURLs.trashLab
     ) -> Bool {
         let path = ApplicationCatalog.normalizedPath(url)
-        return searchRoots(home: home).contains {
+        return searchRoots(home: home, lab: lab).contains {
             ApplicationCatalog.normalizedPath($0.url) == path
         }
     }
@@ -95,10 +96,11 @@ enum PluginCatalog {
         sizeOf: (URL) -> Int64 = { _ in 0 },
         launchLabel: (URL) -> String? = { LeftoverCatalog.launchAgentLabel(at: $0) },
         bundleIDAt: (URL) -> String? = { bundleIdentifier(at: $0) },
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        lab: URL = HestiaURLs.trashLab
     ) -> [PluginItem] {
         var found: [PluginItem] = []
-        for root in searchRoots(home: home) {
+        for root in searchRoots(home: home, lab: lab) {
             for child in childrenOf(root.url) {
                 if child.isRollup { continue }
                 if ProtectedPaths.isProtected(child.url, home: home) { continue }

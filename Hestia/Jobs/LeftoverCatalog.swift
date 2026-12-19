@@ -119,10 +119,11 @@ enum LeftoverCatalog {
     /// Folders whose children this job must not cap at 80.
     static func shouldListEveryChild(
         of url: URL,
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        lab: URL = HestiaURLs.trashLab
     ) -> Bool {
         let path = ApplicationCatalog.normalizedPath(url)
-        return searchRoots(home: home).contains {
+        return searchRoots(home: home, lab: lab).contains {
             ApplicationCatalog.normalizedPath($0.url) == path
         }
     }
@@ -135,6 +136,7 @@ enum LeftoverCatalog {
     ///   - sizeOf: On-disk size for a child URL.
     ///   - launchLabel: `Label` from a LaunchAgent plist. Tests inject a fake.
     ///   - home: Current user's home. Tests pass a fake home.
+    ///   - lab: Throwaway leftover roots. Tests pass a temp folder.
     static func groups(
         childrenOf: (URL) -> [FileNode],
         installedIDs: Set<String>,
@@ -142,17 +144,19 @@ enum LeftoverCatalog {
         launchLabel: (URL) -> String? = { url in
             launchAgentLabel(at: url)
         },
-        home: URL = FileManager.default.homeDirectoryForCurrentUser
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        lab: URL = HestiaURLs.trashLab
     ) -> [LeftoverGroup] {
         var hits: [LeftoverHit] = []
-        for root in searchRoots(home: home) {
+        for root in searchRoots(home: home, lab: lab) {
             for child in childrenOf(root.url) {
                 if let hit = match(
                     node: child,
                     kind: root.kind,
                     installedIDs: installedIDs,
                     size: sizeOf(child.url) > 0 ? sizeOf(child.url) : child.size,
-                    launchLabel: launchLabel
+                    launchLabel: launchLabel,
+                    home: home
                 ) {
                     hits.append(hit)
                 }
@@ -198,10 +202,11 @@ enum LeftoverCatalog {
         kind: LeftoverFolderKind,
         installedIDs: Set<String>,
         size: Int64,
-        launchLabel: (URL) -> String?
+        launchLabel: (URL) -> String?,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> LeftoverHit? {
         if node.isRollup { return nil }
-        if ProtectedPaths.isProtected(node.url) { return nil }
+        if ProtectedPaths.isProtected(node.url, home: home) { return nil }
         let name = node.name
         switch kind {
         case .preferences:
