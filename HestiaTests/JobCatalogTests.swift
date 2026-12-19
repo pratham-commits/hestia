@@ -154,6 +154,7 @@ enum JobCatalogTests {
         failed += check("permission skip copy is plain English", skippedPermissionCopy())
         failed += check("two LoginItems show different parent paths", skippedDuplicateLoginItemsShowPaths())
         failed += check("four skipped folders name the count", skippedFourFolderSummary())
+        failed += check("ownership paint lookups stay cheap", ownershipPaintLookupsStayCheap())
         if failed == 0 {
             fputs("job catalog tests passed\n", stdout)
             exit(0)
@@ -1906,6 +1907,35 @@ enum JobCatalogTests {
             appName: "Slack",
             pigment: 0
         ).ownedByLine == "Owned by Slack"
+    }
+
+    static func ownershipPaintLookupsStayCheap() -> Bool {
+        let apps = (0..<180).map { i in
+            InstalledApp(
+                url: URL(fileURLWithPath: "/Applications/LabApp\(i).app"),
+                name: "LabApp\(i)",
+                version: "1.0",
+                bundleIdentifier: "com.hestia.labapp\(i)",
+                size: 10_000_000,
+                location: .computer
+            )
+        }
+        let index = OwnershipIndex.make(apps: apps, home: home, lab: lab)
+        let support = home.appendingPathComponent(
+            "Library/Application Support",
+            isDirectory: true
+        )
+        let tiles = (0..<80).map { i in
+            support.appendingPathComponent("com.hestia.labapp\(i)", isDirectory: true)
+        }
+        let start = Date()
+        for url in tiles {
+            _ = index.owner(of: url)
+            _ = index.owner(of: url)
+            _ = index.owner(of: url)
+        }
+        return Date().timeIntervalSince(start) * 1000 < 15
+            && index.owner(of: tiles[0])?.appName == "LabApp0"
     }
 
     static func ownershipIndex() -> OwnershipIndex {

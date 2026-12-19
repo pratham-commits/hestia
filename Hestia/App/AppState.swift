@@ -133,6 +133,14 @@ final class AppState {
     @ObservationIgnored private var measuredAppURLs: Set<URL> = []
     /// Background bundle-size walk for the Applications job.
     @ObservationIgnored private var appSizeTask: Task<Void, Never>?
+    /// Owner map. Rebuilt only when Application folder children change.
+    @ObservationIgnored private var cachedOwnershipIndex = OwnershipIndex.empty
+    /// Signature of Application folder children used to build the owner map.
+    /// `nil` means we have not built it yet.
+    @ObservationIgnored private var ownershipSignature: Int?
+    /// `treeRevision` last hashed for the owner map. Skip the hash while it
+    /// matches so tile paint does not re-list Application folders.
+    @ObservationIgnored private var ownershipTreeRevision: Int = -1
     /// Large files list from the tree plus a bounded disk walk.
     var largeFiles: [LargeFile] = []
     /// True while the Large files walk is running.
@@ -329,6 +337,9 @@ final class AppState {
         childrenOf = [:]
         skipped = []
         skippedListExpanded = false
+        cachedOwnershipIndex = .empty
+        ownershipSignature = nil
+        ownershipTreeRevision = -1
         nested = []
         listOpen = []
         selectedURL = nil
@@ -401,6 +412,9 @@ final class AppState {
         childrenOf = [:]
         skipped = []
         skippedListExpanded = false
+        cachedOwnershipIndex = .empty
+        ownershipSignature = nil
+        ownershipTreeRevision = -1
         nested = []
         listOpen = []
         selectedURL = nil
@@ -530,14 +544,46 @@ final class AppState {
     }
 
     /// Longest-prefix owner map for the storage map.
+    ///
+    /// Rebuilt when the Applications folders' children change, not on every
+    /// tile paint. Rebuilding per `owner(of:)` made the map hitch.
     var ownershipIndex: OwnershipIndex {
-        _ = treeRevision
-        return OwnershipIndex.make(apps: installedApps)
+        refreshOwnershipIndexIfNeeded()
+        return cachedOwnershipIndex
     }
 
     /// App that owns `url`, if an installed bundle claims it.
     func owner(of url: URL) -> FolderOwner? {
         ownershipIndex.owner(of: url)
+    }
+
+    /// Rebuilds the owner map when `/Applications` (and the other two roots)
+    /// gain or lose children. Size-only updates do not rebuild it.
+    private func refreshOwnershipIndexIfNeeded() {
+        if ownershipTreeRevision == treeRevision { return }
+        let signature = applicationChildrenSignature()
+        ownershipTreeRevision = treeRevision
+        if ownershipSignature == signature { return }
+        cachedOwnershipIndex = OwnershipIndex.make(
+            apps: ApplicationCatalog.apps(childrenOf: { children(of: $0) })
+        )
+        ownershipSignature = signature
+    }
+
+    /// Hash of app bundle URLs under the three Application folders.
+    private func applicationChildrenSignature() -> Int {
+        var hash = 0
+        for root in ApplicationCatalog.searchRoots() {
+            for child in children(of: root) {
+                hash = hash &+ child.url.path.hashValue
+                if child.isDirectory, !ApplicationCatalog.isApplicationBundle(child.url) {
+                    for nested in children(of: child.url) {
+                        hash = hash &+ nested.url.path.hashValue
+                    }
+                }
+            }
+        }
+        return hash
     }
 
     /// Whether any Application folder is still listing.
