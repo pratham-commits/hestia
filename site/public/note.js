@@ -9,17 +9,12 @@
   const idle = "Send";
   const issueUrl =
     /^https:\/\/github\.com\/pratham-commits\/hestia\/issues\/\d+$/;
+  let opened = "";
 
   const setControl = (text, { busy = false } = {}) => {
     send.textContent = text;
     send.disabled = busy;
     send.setAttribute("aria-busy", busy ? "true" : "false");
-  };
-
-  const hideReport = () => {
-    if (!report) return;
-    report.hidden = true;
-    report.removeAttribute("href");
   };
 
   const showReport = (url) => {
@@ -28,19 +23,35 @@
     report.hidden = false;
   };
 
+  const dropTab = (tab) => {
+    if (tab && !tab.closed) tab.close();
+  };
+
+  const showIssue = (tab, url) => {
+    showReport(url);
+    if (url === opened) {
+      dropTab(tab);
+      return;
+    }
+    opened = url;
+    if (!tab || tab.closed) return;
+    tab.opener = null;
+    tab.location.replace(url);
+  };
+
   note.addEventListener("input", () => {
     if (!send.disabled && send.textContent !== idle) setControl(idle);
   });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    hideReport();
     const message = note.value.trim();
     if (message.length < 2) {
       setControl(idle);
       note.reportValidity();
       return;
     }
+    const tab = report ? window.open("about:blank", "_blank") : null;
     setControl("Sending…", { busy: true });
     try {
       const res = await fetch(endpoint, {
@@ -55,9 +66,12 @@
       if (!res.ok) throw new Error("send");
       note.value = "";
       setControl(idle);
-      const url = typeof body.url === "string" && issueUrl.test(body.url) ? body.url : "";
-      if (url) showReport(url);
+      const url =
+        typeof body.url === "string" && issueUrl.test(body.url) ? body.url : "";
+      if (url) showIssue(tab, url);
+      else dropTab(tab);
     } catch {
+      dropTab(tab);
       setControl("Could not send.");
     }
   });
