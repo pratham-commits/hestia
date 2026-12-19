@@ -14,6 +14,7 @@
     if (open) {
       form.removeAttribute("hidden");
       toggle.setAttribute("aria-expanded", "true");
+      setStatus("");
       note.focus();
     } else {
       form.setAttribute("hidden", "");
