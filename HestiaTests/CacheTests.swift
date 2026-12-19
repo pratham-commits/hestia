@@ -12,6 +12,7 @@ enum CacheTests {
         failed += await check("complete cache remembers FDA and event id", completeMetadata())
         failed += await check("identity is volume plus inode", identityKeys())
         failed += check("strips FSEvents nofollow prefix", stripsNofollow())
+        failed += await check("deleteTree drops a gone folder and its descendants", deleteTree())
         if failed == 0 {
             fputs("cache tests passed\n", stdout)
             exit(0)
@@ -170,5 +171,71 @@ enum CacheTests {
             == "/Users/pratham/Documents"
             && FileIdentity.path(fromFSEvents: "/Users/pratham/Documents")
             == "/Users/pratham/Documents"
+    }
+
+    static func deleteTree() async -> Bool {
+        do {
+            let dir = try tempDirectory()
+            defer { try? FileManager.default.removeItem(at: dir) }
+            let cache = try SizeCache(directory: dir)
+            try cache.upsert(
+                CachedFolder(
+                    volumeUUID: "vol-a",
+                    inode: 1,
+                    parentVolumeUUID: nil,
+                    parentInode: nil,
+                    path: "/Users/prods",
+                    name: "prods",
+                    size: 100,
+                    logicalSize: 100
+                )
+            )
+            try cache.upsert(
+                CachedFolder(
+                    volumeUUID: "vol-a",
+                    inode: 2,
+                    parentVolumeUUID: "vol-a",
+                    parentInode: 1,
+                    path: "/Users/prods/amazon-ml",
+                    name: "amazon-ml",
+                    size: 80,
+                    logicalSize: 80
+                )
+            )
+            try cache.upsert(
+                CachedFolder(
+                    volumeUUID: "vol-a",
+                    inode: 3,
+                    parentVolumeUUID: "vol-a",
+                    parentInode: 2,
+                    path: "/.nofollow/Users/prods/amazon-ml/artifacts",
+                    name: "artifacts",
+                    size: 70,
+                    logicalSize: 70
+                )
+            )
+            try cache.upsert(
+                CachedFolder(
+                    volumeUUID: "vol-a",
+                    inode: 4,
+                    parentVolumeUUID: "vol-a",
+                    parentInode: 1,
+                    path: "/Users/prods/pikd",
+                    name: "pikd",
+                    size: 20,
+                    logicalSize: 20
+                )
+            )
+            cache.flush()
+            try cache.deleteTree(at: "/Users/prods/amazon-ml")
+            cache.flush()
+            let gone = try cache.folder(FileIdentity(volumeUUID: "vol-a", inode: 2))
+            let nested = try cache.folder(FileIdentity(volumeUUID: "vol-a", inode: 3))
+            let kept = try cache.folder(FileIdentity(volumeUUID: "vol-a", inode: 4))
+            cache.close()
+            return gone == nil && nested == nil && kept?.size == 20
+        } catch {
+            return false
+        }
     }
 }

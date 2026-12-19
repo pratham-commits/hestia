@@ -486,6 +486,8 @@ final class AppState {
 
     /// Removes `url` and every stored child under it.
     private func removeSubtree(_ url: URL) {
+        if nodes[url]?.kind == .volume { return }
+        if url == HestiaURLs.volumes { return }
         let path = url.path
         let gone = nodes.keys.filter { $0 == url || $0.path.hasPrefix(path + "/") }
         for child in gone {
@@ -646,6 +648,12 @@ final class AppState {
         let shouldPrefetch = prefetchNextLevel
         Task.detached(priority: .userInitiated) { [weak self] in
             let listing = DirectoryWalk.listImmediate(url: url)
+            if let self, let cache = await self.sizeCache {
+                let kind = await self.nodes[url]?.kind
+                if kind == .folder {
+                    await self.remeasureOneLevel(url, cache: cache)
+                }
+            }
             let overlay = await self?.overlayCacheSizes(listing) ?? listing
             await self?.applyListing(overlay, parent: url, generation: generation, prefetchNextLevel: shouldPrefetch)
         }
@@ -675,21 +683,57 @@ final class AppState {
         prefetchNextLevel: Bool
     ) {
         guard generation == scanGeneration else { return }
+        var listedURLs: [URL] = []
         for draft in listing.nodes {
             upsert(makeFileNode(from: draft), parent: draft.parentURL ?? parent, publishes: false)
+            listedURLs.append(draft.url)
         }
         if !listing.overflow.isEmpty {
             let leftovers = listing.overflow.map { makeFileNode(from: $0) }
             let rollup = FileNode.makeRollup(named: "other", parent: parent, nodes: leftovers)
             remember(rollup)
             upsert(rollup, parent: parent, publishes: false)
+            listedURLs.append(rollup.url)
         }
+        replaceListedChildren(of: parent, keeping: listedURLs)
+        syncListedFolderSize(of: parent)
         listedFolders.insert(parent)
         listingFolders.remove(parent)
         publishTree()
         if prefetchNextLevel {
             prefetchChildFolders(of: parent)
         }
+    }
+
+    /// Drops children that the latest listing did not return, such as a folder
+    /// that was deleted while the cache still remembered it.
+    private func replaceListedChildren(of parent: URL, keeping urls: [URL]) {
+        let keep = Set(urls)
+        for url in childrenOf[parent] ?? [] where !keep.contains(url) {
+            if url == parent { continue }
+            if nodes[url]?.kind == .volume { continue }
+            removeSubtree(url)
+        }
+        childrenOf[parent] = urls
+    }
+
+    /// Sets a folder's size after a listing. Prefer the cache row written by
+    /// `remeasureOneLevel` — listings skip dot-folders such as `.next`, so
+    /// summing only visible tiles would shrink a folder that still holds them.
+    /// Volume tiles stay on `statfs`.
+    private func syncListedFolderSize(of url: URL) {
+        guard var node = nodes[url], node.kind != .volume, url != HestiaURLs.volumes else { return }
+        if volumes.contains(where: { $0.url == url }) { return }
+        if let cached = try? sizeCache?.folder(at: url), cached.size > 0 {
+            node.size = cached.size
+            node.logicalSize = cached.logicalSize
+            nodes[url] = node
+            return
+        }
+        let kids = children(of: url)
+        node.size = kids.reduce(Int64(0)) { $0 + $1.size }
+        node.logicalSize = kids.reduce(Int64(0)) { $0 + $1.logicalSize }
+        nodes[url] = node
     }
 
     /// Lists each visible child folder once, without going deeper.
@@ -734,6 +778,9 @@ final class AppState {
 
     /// Inserts or updates `node` under `parent`.
     private func upsert(_ node: FileNode, parent: URL?, publishes: Bool = true) {
+        if let old = nodes[node.url], old.kind == .volume, node.kind != .volume {
+            return
+        }
         var stored = node
         if let old = nodes[node.url] {
             if stored.size == 0, old.size > 0 { stored.size = old.size }
@@ -941,19 +988,20 @@ final class AppState {
             await remeasureOneLevel(url, cache: cache)
         }
         let newSize = (try? cache.folder(at: url))?.size ?? 0
+        let newLogical = (try? cache.folder(at: url))?.logicalSize ?? newSize
+        if var node = nodes[url], node.kind != .volume {
+            node.size = newSize
+            node.logicalSize = newLogical
+            nodes[url] = node
+        }
         await bubble(from: url, delta: newSize - old, cache: cache)
         if listedFolders.contains(url) || nested.contains(url) || url == currentURL {
             listedFolders.remove(url)
             revealImmediateChildren(of: url, prefetchNextLevel: false, force: true)
-        } else if var node = nodes[url], node.kind != .volume {
-            node.size = newSize
-            node.logicalSize = (try? cache.folder(at: url))?.logicalSize ?? node.logicalSize
-            nodes[url] = node
-            if let parent = storedParent(of: url),
-               nested.contains(parent) || listedFolders.contains(parent) || parent == currentURL {
-                listedFolders.remove(parent)
-                revealImmediateChildren(of: parent, prefetchNextLevel: false, force: true)
-            }
+        } else if let parent = storedParent(of: url),
+                  nested.contains(parent) || listedFolders.contains(parent) || parent == currentURL {
+            listedFolders.remove(parent)
+            revealImmediateChildren(of: parent, prefetchNextLevel: false, force: true)
         }
     }
 
@@ -973,7 +1021,9 @@ final class AppState {
         }
         var physical = snap.filesPhysical
         var logical = snap.filesLogical
+        var live = Set(snap.directories.map { $0.standardizedFileURL.path })
         for dir in snap.directories {
+            live.insert(FileIdentity.path(fromFSEvents: dir.path))
             if let row = try? cache.folder(at: dir) {
                 physical += row.size
                 logical += row.logicalSize
@@ -983,6 +1033,14 @@ final class AppState {
                     physical += row.size
                     logical += row.logicalSize
                 }
+            }
+        }
+        if let identity = FileIdentity.record(for: url),
+           let cachedKids = try? cache.children(of: identity) {
+            for row in cachedKids {
+                let path = FileIdentity.path(fromFSEvents: row.path)
+                if live.contains(path) { continue }
+                try? cache.deleteTree(at: row.path)
             }
         }
         guard let identity = FileIdentity.record(for: url) else { return }
