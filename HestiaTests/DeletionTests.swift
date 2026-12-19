@@ -81,6 +81,25 @@ enum DeletionTests {
         failed += check("docker volumes needs extra acknowledgement", dockerVolumesNeedsExtra())
         failed += check("brew zap needs extra acknowledgement", brewZapNeedsExtra())
         failed += check("plain docker prune has no extra acknowledgement", dockerPruneNoExtra())
+        failed += check("docker reclaim container argv", dockerReclaimContainerArgv())
+        failed += check("docker reclaim rejects a flag as an id", dockerReclaimRejectsFlag())
+        failed += check("docker listing never calls prune", dockerListingNeverPrunes())
+        failed += check("docker listing skips volumes unless asked", dockerListingSkipsVolumes())
+        failed += check("docker listing includes volumes when asked", dockerListingIncludesVolumes())
+        failed += check("docker catalog parses stopped containers", dockerParsesContainers())
+        failed += check("docker catalog skips reserved networks", dockerSkipsReservedNetworks())
+        failed += check("docker catalog missing tool", dockerListingMissingTool())
+        failed += check("docker prune run title is selected removals", dockerPruneRunTitle())
+        failed += check("unchecked docker row is omitted from removal", dockerUncheckOmitsRemoval())
+        failed += check("docker listing daemon down is not a cryptic error", dockerListingDaemonDown())
+        failed += check("docker listing empty failure is not running", dockerListingEmptyFailure())
+        failed += check("ExternalRefusal copy is not error 2", dockerRefusalCopyIsPlain())
+        failed += check("current docker CLI daemon-down text is not running", dockerListingCurrentCLIText())
+        failed += check("docker size parses writable layer", dockerParsesWritableSize())
+        failed += check("docker container row keeps a size", dockerParsesContainerSize())
+        failed += check("docker build cache size from system df", dockerParsesBuildCacheSize())
+        failed += check("zero reclaimable build cache is omitted", dockerListingOmitsZeroCache())
+        failed += check("positive reclaimable build cache is listed", dockerListingIncludesPositiveCache())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -462,5 +481,212 @@ enum DeletionTests {
 
     static func dockerPruneNoExtra() -> Bool {
         !ExternalCommand.dockerPrune(volumes: false).needsExtraAcknowledgement
+    }
+
+    static func dockerReclaimContainerArgv() -> Bool {
+        var ran: [String] = []
+        do {
+            _ = try DeletionService.runExternal(
+                .dockerReclaim(kind: .container, identifiers: ["abc123def456"]),
+                executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+                run: { _, arguments in
+                    ran = arguments
+                    return ""
+                }
+            )
+            return ran == ["rm", "--force", "abc123def456"]
+        } catch {
+            return false
+        }
+    }
+
+    static func dockerReclaimRejectsFlag() -> Bool {
+        do {
+            _ = try DeletionService.runExternal(
+                .dockerReclaim(kind: .image, identifiers: ["--force"]),
+                executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+                run: { _, _ in "" }
+            )
+            return false
+        } catch ExternalRefusal.invalidName {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func dockerListingNeverPrunes() -> Bool {
+        var calls: [[String]] = []
+        let loaded = DockerPruneCatalog.items(
+            volumes: true,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                calls.append(arguments)
+                return ""
+            }
+        )
+        let joined = calls.map { $0.joined(separator: " ") }
+        return loaded.items.isEmpty
+            && joined.allSatisfy { !$0.contains("prune") }
+            && joined.contains(where: { $0.hasPrefix("ps ") })
+    }
+
+    static func dockerListingSkipsVolumes() -> Bool {
+        var calls: [[String]] = []
+        _ = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                calls.append(arguments)
+                return ""
+            }
+        )
+        return calls.allSatisfy { !$0.contains("volume") }
+    }
+
+    static func dockerListingIncludesVolumes() -> Bool {
+        var calls: [[String]] = []
+        _ = DockerPruneCatalog.items(
+            volumes: true,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                calls.append(arguments)
+                return ""
+            }
+        )
+        return calls.contains(where: { $0.contains("volume") && $0.contains("ls") })
+    }
+
+    static func dockerParsesContainers() -> Bool {
+        let items = DockerPruneCatalog.containers(
+            from: "abc123def456\tlab-exited\talpine\tExited (0) 2 days ago\t8.19kB (virtual 957MB)\n"
+        )
+        return items.count == 1
+            && items[0].title == "lab-exited"
+            && items[0].dockerID == "abc123def456"
+            && items[0].kind == .container
+            && items[0].size == 8_190
+    }
+
+    static func dockerSkipsReservedNetworks() -> Bool {
+        let items = DockerPruneCatalog.networks(from: "abc\tbridge\tbridge\ndef\torphan-net\tbridge\n")
+        return items.count == 1 && items[0].title == "orphan-net"
+    }
+
+    static func dockerListingMissingTool() -> Bool {
+        let loaded = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in nil },
+            run: { _, _ in "" }
+        )
+        return loaded.items.isEmpty && loaded.error == "Docker is not installed."
+    }
+
+    static func dockerPruneRunTitle() -> Bool {
+        ExternalCommand.dockerPrune(volumes: false).runTitle == "Run selected removals"
+            && ExternalCommand.dockerPrune(volumes: true).runTitle == "Run selected removals"
+            && ExternalCommand.dockerPrune(volumes: true).needsExtraAcknowledgement
+    }
+
+    static func dockerUncheckOmitsRemoval() -> Bool {
+        let keep = DockerReclaimItem(
+            kind: .container,
+            dockerID: "abc123def456",
+            title: "lab-exited",
+            detail: "alpine"
+        )
+        let drop = DockerReclaimItem(
+            kind: .volume,
+            dockerID: "pgdata",
+            title: "pgdata",
+            detail: "local volume"
+        )
+        let commands = DockerPruneCatalog.removalCommands(for: [keep])
+        let withVolume = DockerPruneCatalog.removalCommands(for: [keep, drop])
+        return commands == [.dockerReclaim(kind: .container, identifiers: ["abc123def456"])]
+            && withVolume.contains(.dockerReclaim(kind: .volume, identifiers: ["pgdata"]))
+            && DockerPruneCatalog.display(for: []).contains("Nothing selected")
+    }
+
+    static func dockerListingDaemonDown() -> Bool {
+        let loaded = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, _ in
+                throw ExternalRefusal.failed(
+                    "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory"
+                )
+            }
+        )
+        return loaded.items.isEmpty
+            && loaded.error == "Docker is not running."
+            && loaded.error?.contains("ExternalRefusal") != true
+    }
+
+    static func dockerListingEmptyFailure() -> Bool {
+        DockerPruneCatalog.listFailureCopy(from: ExternalRefusal.failed(""))
+            == "Docker is not running."
+    }
+
+    static func dockerRefusalCopyIsPlain() -> Bool {
+        let copy = ExternalRefusal.failed("Cannot connect to the Docker daemon").localizedDescription
+        return copy.contains("Cannot connect")
+            && !copy.contains("ExternalRefusal")
+            && !copy.contains("error 2")
+    }
+
+    static func dockerParsesWritableSize() -> Bool {
+        DockerPruneCatalog.bytes(fromDockerSize: "8.19kB (virtual 957MB)") == 8_190
+            && DockerPruneCatalog.bytes(fromDockerSize: "10.7GB") == 10_700_000_000
+            && DockerPruneCatalog.bytes(fromDockerSize: "0B") == 0
+    }
+
+    static func dockerParsesContainerSize() -> Bool {
+        dockerParsesContainers()
+    }
+
+    static func dockerParsesBuildCacheSize() -> Bool {
+        DockerPruneCatalog.buildCacheBytes(
+            from: "Images\t10.7GB\t8.114GB (75%)\nBuild Cache\t41MB\t12.3MB (30%)\n"
+        ) == 12_300_000
+    }
+
+    static func dockerListingOmitsZeroCache() -> Bool {
+        let loaded = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                if arguments.first == "system" {
+                    return "Build Cache\t0B\t0B\n"
+                }
+                return ""
+            }
+        )
+        return loaded.items.isEmpty
+            && !(loaded.items.contains { $0.kind == .buildCache })
+    }
+
+    static func dockerListingIncludesPositiveCache() -> Bool {
+        let loaded = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                if arguments.first == "system" {
+                    return "Build Cache\t41MB\t12.3MB (30%)\n"
+                }
+                return ""
+            }
+        )
+        return loaded.items.count == 1
+            && loaded.items[0].kind == .buildCache
+            && loaded.items[0].size == 12_300_000
+    }
+
+    static func dockerListingCurrentCLIText() -> Bool {
+        DockerPruneCatalog.listFailureCopy(
+            from: ExternalRefusal.failed(
+                "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory"
+            )
+        ) == "Docker is not running."
     }
 }

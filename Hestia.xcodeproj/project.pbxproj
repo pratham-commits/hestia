@@ -44,6 +44,7 @@
 		A11CACE29LARGECAT000001 /* LargeFileCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeFileCatalog.swift; sourceTree = "<group>"; };
 		A11CACE31LARGEPANE00001 /* LargeFilesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeFilesPane.swift; sourceTree = "<group>"; };
 		A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperJunkCatalog.swift; sourceTree = "<group>"; };
+		A11CACE49DOCKPRUN000001 /* DockerPruneCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DockerPruneCatalog.swift; sourceTree = "<group>"; };
 		A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperJunkPane.swift; sourceTree = "<group>"; };
 		A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewCatalog.swift; sourceTree = "<group>"; };
 		A11CACE39BREWPANE000001 /* HomebrewPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewPane.swift; sourceTree = "<group>"; };
@@ -94,6 +95,7 @@
 		A11CACE30LARGECAT000002 /* LargeFileCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE29LARGECAT000001 /* LargeFileCatalog.swift */; };
 		A11CACE32LARGEPANE00002 /* LargeFilesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE31LARGEPANE00001 /* LargeFilesPane.swift */; };
 		A11CACE34DEVJCAT0000002 /* DeveloperJunkCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */; };
+		A11CACE50DOCKPRUN000002 /* DockerPruneCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE49DOCKPRUN000001 /* DockerPruneCatalog.swift */; };
 		A11CACE36DEVJPANE000002 /* DeveloperJunkPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */; };
 		A11CACE38BREWCAT0000002 /* HomebrewCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */; };
 		A11CACE40BREWPANE000002 /* HomebrewPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE39BREWPANE000001 /* HomebrewPane.swift */; };
@@ -173,6 +175,7 @@
 				A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */,
 				A11CACE23APPPANE0000001 /* ApplicationsPane.swift */,
 				A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */,
+				A11CACE49DOCKPRUN000001 /* DockerPruneCatalog.swift */,
 				A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */,
 				A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */,
 				A11CACE39BREWPANE000001 /* HomebrewPane.swift */,
@@ -274,6 +277,7 @@
 				A11CACE30LARGECAT000002 /* LargeFileCatalog.swift in Sources */,
 				A11CACE32LARGEPANE00002 /* LargeFilesPane.swift in Sources */,
 				A11CACE34DEVJCAT0000002 /* DeveloperJunkCatalog.swift in Sources */,
+				A11CACE50DOCKPRUN000002 /* DockerPruneCatalog.swift in Sources */,
 				A11CACE36DEVJPANE000002 /* DeveloperJunkPane.swift in Sources */,
 				A11CACE38BREWCAT0000002 /* HomebrewCatalog.swift in Sources */,
 				A11CACE40BREWPANE000002 /* HomebrewPane.swift in Sources */,
