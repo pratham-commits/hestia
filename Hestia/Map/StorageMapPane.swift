@@ -32,11 +32,18 @@ struct StorageMapPane: View {
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }
                 Spacer()
-                Button("Refresh") { state.refreshCurrentFolder() }
-                    .buttonStyle(.plain)
-                    .font(Hearth.ui(12))
-                    .foregroundStyle(Hearth.ember(dark: dark))
-                    .padding(.trailing, 10)
+                Button {
+                    state.refreshCurrentFolder()
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .labelStyle(.iconOnly)
+                        .font(Hearth.ui(13, weight: .medium))
+                        .foregroundStyle(Hearth.ember(dark: dark))
+                }
+                .buttonStyle(.plain)
+                .help("Refresh")
+                .accessibilityLabel("Refresh")
+                .padding(.trailing, 10)
                 Button(state.isSelecting ? "Done" : "Select") {
                     state.toggleSelecting()
                 }

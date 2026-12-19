@@ -1,6 +1,8 @@
 #!/bin/sh
 # Build Dock icons from the chosen 1024 PNGs. Dark is the default icns.
 # Light stays in Resources so the running app can swap when appearance changes.
+# Sources must be full-bleed squares. A baked rounded rect on a light canvas
+# shows up as a halo once Dock applies its squircle mask.
 # Swift note: no actool on Command Line Tools, so we cannot compile a .car.
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

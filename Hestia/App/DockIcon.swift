@@ -1,4 +1,5 @@
 // Dock icon: dark orange-outline by default, plaster in light appearance.
+// The PNGs are full-bleed squares; Dock applies the rounded mask.
 // Swift note: Command Line Tools cannot compile an Assets.car, so both
 // 1024 PNGs live in Resources and we set `applicationIconImage` ourselves.
 
