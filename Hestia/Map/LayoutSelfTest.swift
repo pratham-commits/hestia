@@ -44,6 +44,7 @@ enum LayoutSelfTest {
         failed += check("header double click enters without collapse", headerDoubleClickEntersWithoutCollapse())
         failed += check("enter then back via AppState", enterAndBack())
         failed += check("breadcrumb copies a POSIX path", breadcrumbCopiesPOSIXPath())
+        failed += check("breadcrumb write lands on the pasteboard", breadcrumbPasteboardWrite())
         failed += check("list expand does not enter", listExpandStays())
         failed += check("list children are size descending", listIsSizeDescending())
         failed += check("eight tiny siblings stay labeled", manyTinySiblings())
@@ -94,6 +95,7 @@ enum LayoutSelfTest {
         failed += check("skipped banner minus expands the list", skippedBannerExpands())
         failed += check("unreadable lab folder is recorded as skipped", skippedUnreadableLabWalk())
         failed += check("refreshing an unreadable folder fills the checklist", refreshUnreadableFillsChecklist())
+        failed += check("listing a readable folder drops it from skipped", listingDropsStaleSkip())
         failed += check("enter does not remeasure before listing", enterDoesNotRemeasure())
         failed += check("ownership paints a Library folder as its app", ownershipMapPaintsOwner())
         failed += check("ownership legend names the app", ownershipLegendRenders())
@@ -412,6 +414,12 @@ enum LayoutSelfTest {
         let support = URL(fileURLWithPath: "/Users/lab/Library/Application Support", isDirectory: true)
         return HestiaURLs.finderPastePath(for: support) == "/Users/lab/Library/Application Support"
             && HestiaURLs.finderPastePath(for: HestiaURLs.volumes) == nil
+    }
+
+    private static func breadcrumbPasteboardWrite() -> Bool {
+        let marker = "/Users/lab/Library/Application Support"
+        guard PasteboardPath.copyPath(marker) else { return false }
+        return NSPasteboard.general.string(forType: .string) == marker
     }
 
     @MainActor
@@ -1154,6 +1162,34 @@ enum LayoutSelfTest {
             && state.skippedChecklist.contains {
                 $0.displayReason == "Permission denied"
             }
+    }
+
+    @MainActor
+    private static func listingDropsStaleSkip() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-skip-drop-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let child = dir.appendingPathComponent("readable-child", isDirectory: true)
+        do {
+            try fm.createDirectory(at: child, withIntermediateDirectories: true)
+            try Data("ok".utf8).write(to: child.appendingPathComponent("note.txt"))
+        } catch {
+            return false
+        }
+        let childNode = file("readable-child", child.path, 2, .folder)
+        let parentNode = file(dir.lastPathComponent, dir.path, 2, .folder, [childNode])
+        let state = AppState()
+        state.installTestTree(file("disk", "/", 2, .volume, [parentNode]))
+        state.currentURL = dir
+        state.skipped = [SkippedPath(url: child, reason: "full disk access")]
+        state.refreshCurrentFolder()
+        let deadline = Date().addingTimeInterval(4)
+        while state.skipped.contains(where: { $0.url == child }), Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        return !state.skipped.contains(where: { $0.url == child })
     }
 
     private static func enterDoesNotRemeasure() -> Bool {

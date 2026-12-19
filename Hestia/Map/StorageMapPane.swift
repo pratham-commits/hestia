@@ -141,30 +141,29 @@ struct StorageMapPane: View {
                     }
                     let last = i == crumbs.count - 1
                     if last {
-                        Button(crumb.name) { copyFinderPath() }
+                        Button(crumb.name) { PasteboardPath.copy(crumb.url) }
                             .buttonStyle(.plain)
                             .foregroundStyle(Hearth.text(dark: dark))
+                            .contentShape(Rectangle())
                             .help("Copy path")
                             .accessibilityLabel("Copy path")
                     } else {
-                        Button(crumb.name) { state.enter(crumb.url) }
+                        Button(crumb.name) {
+                            PasteboardPath.copy(crumb.url)
+                            state.enter(crumb.url)
+                        }
                             .buttonStyle(.plain)
                             .foregroundStyle(Hearth.ember(dark: dark))
+                            .contentShape(Rectangle())
                     }
                 }
             }
             .font(Hearth.ui(12))
+            .contentShape(Rectangle())
+            .onTapGesture { PasteboardPath.copy(state.currentURL) }
             Spacer()
         }
         .padding(.bottom, 8)
-    }
-
-    /// Copies the current folder path for Finder Go to Folder.
-    private func copyFinderPath() {
-        guard let path = HestiaURLs.finderPastePath(for: state.currentURL) else { return }
-        let board = NSPasteboard.general
-        board.clearContents()
-        board.setString(path, forType: .string)
     }
 
     private func viewToggle(dark: Bool) -> some View {
@@ -212,7 +211,7 @@ struct StorageMapPane: View {
                             .font(Hearth.ui(12))
                             .foregroundStyle(Hearth.text(dark: dark))
                     }
-                    if let summary = SkippedPath.summaryLine(state.skipped) {
+                    if let summary = SkippedPath.summaryLine(state.skipped, under: state.currentURL) {
                         Text(summary)
                             .font(Hearth.ui(12))
                             .foregroundStyle(
@@ -251,7 +250,11 @@ struct StorageMapPane: View {
                 }
             }
             if state.skippedListExpanded, !state.skippedChecklist.isEmpty {
-                SkippedFolderListView(items: state.skippedChecklist, dark: dark)
+                SkippedFolderListView(
+                    items: state.skippedChecklist,
+                    dark: dark,
+                    hasFullDiskAccess: state.hasFullDiskAccess
+                )
             }
         }
         .padding(.horizontal, 10)

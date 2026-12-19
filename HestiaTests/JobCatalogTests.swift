@@ -129,6 +129,9 @@ enum JobCatalogTests {
         failed += check("skipped checklist collapses children", skippedChecklistCollapsesChildren())
         failed += check("skipped checklist drops duplicate URLs", skippedChecklistDropsDuplicates())
         failed += check("skipped checklist sorts by path", skippedChecklistSortsByPath())
+        failed += check("skipped checklist hides whole-disk skips when nested", skippedChecklistHidesWholeDiskWhenNested())
+        failed += check("skipped checklist hides var/folders", skippedChecklistHidesVarFolders())
+        failed += check("FDA skip is permission once FDA is on", skippedFDAReasonAfterGrant())
         failed += check("skipped summary names the count", skippedSummaryCount())
         failed += check("skipped other-volume reason is plain English", skippedOtherVolumeReason())
         failed += check("ownership labels a Support folder by bundle ID", ownershipBundleIDFolder())
@@ -1882,6 +1885,42 @@ enum JobCatalogTests {
             SkippedPath(url: apple, reason: "unreadable"),
         ])
         return rows.map(\.title) == ["Apple", "Zebra"]
+    }
+
+    static func skippedChecklistHidesWholeDiskWhenNested() -> Bool {
+        let support = URL(fileURLWithPath: "/Users/test-home/Library/Application Support", isDirectory: true)
+        let sudo = URL(fileURLWithPath: "/private/var/db/sudo", isDirectory: true)
+        let login = support.appendingPathComponent("LoginItems", isDirectory: true)
+        let rows = SkippedPath.checklist(
+            [
+                SkippedPath(url: sudo, reason: "permission"),
+                SkippedPath(url: login, reason: "permission"),
+            ],
+            under: support
+        )
+        return rows.count == 1 && rows[0].title == "LoginItems"
+    }
+
+    static func skippedChecklistHidesVarFolders() -> Bool {
+        let noise = URL(fileURLWithPath: "/private/var/folders/zz/abc/T", isDirectory: true)
+        let sudo = URL(fileURLWithPath: "/private/var/db/sudo", isDirectory: true)
+        let rows = SkippedPath.checklist(
+            [
+                SkippedPath(url: noise, reason: "permission"),
+                SkippedPath(url: sudo, reason: "permission"),
+            ],
+            under: URL(fileURLWithPath: "/")
+        )
+        return rows.map(\.title) == ["sudo"]
+    }
+
+    static func skippedFDAReasonAfterGrant() -> Bool {
+        let mail = SkippedPath(
+            url: URL(fileURLWithPath: "/Users/test-home/Library/Mail"),
+            reason: "full disk access"
+        )
+        return mail.displayReason == "Needs Full Disk Access"
+            && mail.displayReason(hasFullDiskAccess: true) == "Permission denied"
     }
 
     static func skippedSummaryCount() -> Bool {

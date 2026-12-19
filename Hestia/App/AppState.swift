@@ -72,7 +72,7 @@ final class AppState {
     /// Folders the walker could not read.
     var skipped: [SkippedPath] = []
     /// Unique skipped folders for the storage-map checklist.
-    var skippedChecklist: [SkippedPath] { SkippedPath.checklist(skipped) }
+    var skippedChecklist: [SkippedPath] { SkippedPath.checklist(skipped, under: currentURL) }
     /// False so the unread list does not cover the map on first paint.
     var skippedListExpanded = false
     /// Mounted disks, internal first.
@@ -1450,6 +1450,12 @@ final class AppState {
         syncListedFolderSize(of: parent)
         listedFolders.insert(parent)
         listingFolders.remove(parent)
+        let listedPaths = Set(listedURLs.map { $0.standardizedFileURL.path })
+        let parentPath = parent.standardizedFileURL.path
+        skipped.removeAll { item in
+            let path = item.url.standardizedFileURL.path
+            return path == parentPath || listedPaths.contains(path)
+        }
         for path in listing.skipped where !skipped.contains(path) {
             skipped.append(path)
         }
