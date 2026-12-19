@@ -5,6 +5,7 @@
 
 internal import AppKit
 internal import Foundation
+internal import SwiftUI
 
 /// Headless map packing and click-through checks.
 enum LayoutSelfTest {
@@ -85,6 +86,10 @@ enum LayoutSelfTest {
         failed += check("loading banner is not shown on an empty list", loadingBannerNotWhenEmpty())
         failed += check("loading banner sits above existing rows", loadingBannerWhenRowsExist())
         failed += check("empty list uses one loading sentence", emptyListLoadingCopyOnce())
+        failed += check("skipped checklist collapses Mail children", skippedChecklistCollapsesMail())
+        failed += check("skipped checklist shows on the storage map", skippedChecklistRenders())
+        failed += check("unreadable lab folder is recorded as skipped", skippedUnreadableLabWalk())
+        failed += check("refreshing an unreadable folder fills the checklist", refreshUnreadableFillsChecklist())
         return failed == 0
     }
 
@@ -922,6 +927,146 @@ enum LayoutSelfTest {
                 noMatch: "No leftovers match.",
                 idle: "idle"
             ) == "No leftovers match."
+    }
+
+    @MainActor
+    private static func skippedChecklistCollapsesMail() -> Bool {
+        let mail = URL(fileURLWithPath: "/Users/pratham/Library/Mail")
+        let nested = URL(fileURLWithPath: "/Users/pratham/Library/Mail/V10")
+        let messages = URL(fileURLWithPath: "/Users/pratham/Library/Messages")
+        let other = URL(fileURLWithPath: "/Volumes/Other/Cache")
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.hasFullDiskAccess = false
+        state.skipped = [
+            SkippedPath(url: nested, reason: "unreadable"),
+            SkippedPath(url: messages, reason: "unreadable"),
+            SkippedPath(url: mail, reason: "unreadable"),
+            SkippedPath(url: other, reason: "other volume"),
+        ]
+        let rows = state.skippedChecklist
+        return rows.map(\.title) == ["Mail", "Messages", "Cache"]
+            && SkippedPath.summaryLine(state.skipped) == "3 folders could not be read."
+            && state.isScanPartial
+    }
+
+    @MainActor
+    private static func skippedChecklistRenders() -> Bool {
+        let mail = URL(fileURLWithPath: "/Users/pratham/Library/Mail")
+        let messages = URL(fileURLWithPath: "/Users/pratham/Library/Messages")
+        let items = SkippedPath.checklist([
+            SkippedPath(url: mail, reason: "unreadable"),
+            SkippedPath(url: messages, reason: "unreadable"),
+        ])
+        let listOK = dumpRendered(
+            SkippedFolderListView(items: items, dark: false)
+                .frame(width: 480, height: 180)
+                .padding(12)
+                .background(Hearth.plaster),
+            name: "skipped-folder-checklist.png",
+            minBytes: 4_000
+        )
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.hasFullDiskAccess = false
+        state.skipped = [
+            SkippedPath(url: mail, reason: "unreadable"),
+            SkippedPath(url: messages, reason: "unreadable"),
+        ]
+        let mapOK = dumpRendered(
+            StorageMapPane()
+                .environment(state)
+                .frame(width: 820, height: 560),
+            name: "skipped-folder-storage-map.png",
+            minBytes: 8_000
+        )
+        return listOK
+            && mapOK
+            && items.map(\.title) == ["Mail", "Messages"]
+            && items.allSatisfy { $0.displayReason == "Could not read this folder" }
+            && state.skippedChecklist.count == 2
+            && state.isScanPartial
+    }
+
+    private static func skippedUnreadableLabWalk() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-skip-live-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let locked = dir.appendingPathComponent("lab-unreadable", isDirectory: true)
+        do {
+            try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+            try Data("secret".utf8).write(to: locked.appendingPathComponent("note.txt"))
+            try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        } catch {
+            return false
+        }
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+        }
+        let listing = DirectoryWalk.listImmediate(url: locked)
+        let rows = SkippedPath.checklist(listing.skipped)
+        return rows.count == 1
+            && rows[0].title == "lab-unreadable"
+            && rows[0].displayReason == "Could not read this folder"
+    }
+
+    @MainActor
+    private static func refreshUnreadableFillsChecklist() -> Bool {
+        let fm = FileManager.default
+        let locked = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-skip-refresh-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        do {
+            try fm.createDirectory(at: locked, withIntermediateDirectories: true)
+            try Data("secret".utf8).write(to: locked.appendingPathComponent("note.txt"))
+            try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        } catch {
+            return false
+        }
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+        }
+        let node = file("lab-unreadable", locked.path, 12, .folder)
+        let state = AppState()
+        state.installTestTree(file("disk", "/", 12, .volume, [node]))
+        state.currentURL = locked
+        state.refreshCurrentFolder()
+        let deadline = Date().addingTimeInterval(4)
+        while state.skippedChecklist.isEmpty, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        return state.skippedChecklist.contains { $0.title == locked.lastPathComponent }
+            && state.skippedChecklist.contains {
+                $0.displayReason == "Could not read this folder"
+            }
+    }
+
+    private static func dumpView(_ view: NSView, name: String) {
+        view.layoutSubtreeIfNeeded()
+        view.display()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let url = URL(fileURLWithPath: dumpDirectory).appendingPathComponent(name)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+
+    @MainActor
+    private static func dumpRendered<V: View>(_ view: V, name: String, minBytes: Int) -> Bool {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.nsImage,
+              let tiff = image.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:])
+        else {
+            return false
+        }
+        let url = URL(fileURLWithPath: dumpDirectory).appendingPathComponent(name)
+        try? png.write(to: url)
+        return png.count >= minBytes
     }
 
     private static func appsFixture() -> FileNode {

@@ -115,6 +115,11 @@ enum JobCatalogTests {
         failed += check("plugin lab LaunchAgents is a search root", pluginLabRoot())
         failed += check("plugin scale many agents", pluginScale())
         failed += check("plugin skips a rollup", pluginSkipsRollup())
+        failed += check("skipped checklist collapses children", skippedChecklistCollapsesChildren())
+        failed += check("skipped checklist drops duplicate URLs", skippedChecklistDropsDuplicates())
+        failed += check("skipped checklist sorts by path", skippedChecklistSortsByPath())
+        failed += check("skipped summary names the count", skippedSummaryCount())
+        failed += check("skipped other-volume reason is plain English", skippedOtherVolumeReason())
         if failed == 0 {
             fputs("job catalog tests passed\n", stdout)
             exit(0)
@@ -1452,6 +1457,68 @@ enum JobCatalogTests {
                 ? nodes
                 : []
         }
+    }
+
+    static func skippedChecklistCollapsesChildren() -> Bool {
+        let mail = URL(fileURLWithPath: "/Users/test-home/Library/Mail", isDirectory: true)
+        let nested = URL(fileURLWithPath: "/Users/test-home/Library/Mail/V10", isDirectory: true)
+        let messages = URL(fileURLWithPath: "/Users/test-home/Library/Messages", isDirectory: true)
+        let rows = SkippedPath.checklist([
+            SkippedPath(url: nested, reason: "unreadable"),
+            SkippedPath(url: messages, reason: "unreadable"),
+            SkippedPath(url: mail, reason: "unreadable"),
+        ])
+        return rows.map(\.title) == ["Mail", "Messages"]
+    }
+
+    static func skippedChecklistDropsDuplicates() -> Bool {
+        let mail = URL(fileURLWithPath: "/Users/test-home/Library/Mail", isDirectory: true)
+        let rows = SkippedPath.checklist([
+            SkippedPath(url: mail, reason: "unreadable"),
+            SkippedPath(url: mail, reason: "unreadable"),
+        ])
+        return rows.count == 1 && rows[0].title == "Mail"
+    }
+
+    static func skippedChecklistSortsByPath() -> Bool {
+        let zebra = URL(fileURLWithPath: "/Users/test-home/Library/Zebra", isDirectory: true)
+        let apple = URL(fileURLWithPath: "/Users/test-home/Library/Apple", isDirectory: true)
+        let rows = SkippedPath.checklist([
+            SkippedPath(url: zebra, reason: "unreadable"),
+            SkippedPath(url: apple, reason: "unreadable"),
+        ])
+        return rows.map(\.title) == ["Apple", "Zebra"]
+    }
+
+    static func skippedSummaryCount() -> Bool {
+        SkippedPath.summaryLine([]) == nil
+            && SkippedPath.summaryLine([
+                SkippedPath(
+                    url: URL(fileURLWithPath: "/Users/test-home/Library/Mail"),
+                    reason: "unreadable"
+                )
+            ]) == "1 folder could not be read."
+            && SkippedPath.summaryLine([
+                SkippedPath(
+                    url: URL(fileURLWithPath: "/Users/test-home/Library/Mail"),
+                    reason: "unreadable"
+                ),
+                SkippedPath(
+                    url: URL(fileURLWithPath: "/Users/test-home/Library/Messages"),
+                    reason: "unreadable"
+                ),
+            ]) == "2 folders could not be read."
+    }
+
+    static func skippedOtherVolumeReason() -> Bool {
+        SkippedPath(
+            url: URL(fileURLWithPath: "/Volumes/Other/Cache"),
+            reason: "other volume"
+        ).displayReason == "On another volume"
+            && SkippedPath(
+                url: URL(fileURLWithPath: "/Users/test-home/Library/Mail"),
+                reason: "unreadable"
+            ).displayReason == "Could not read this folder"
     }
 
     static func library(_ name: String) -> URL {

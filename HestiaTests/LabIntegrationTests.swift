@@ -20,6 +20,7 @@ enum LabIntegrationTests {
         failed += check("scale named junk folders on disk", developerJunkScaleOnDisk())
         failed += check("developer junk on-disk rows have sizes", developerJunkOnDiskHasSizes())
         failed += check("Documents under the fake home never go to Trash", documentsStay())
+        failed += check("unreadable lab folder is listed as skipped", skippedUnreadableLabFolder())
         if failed == 0 {
             fputs("lab integration tests passed\n", stdout)
             exit(0)
@@ -344,5 +345,35 @@ enum LabIntegrationTests {
             lab.lab.appendingPathComponent("Library/Application Support/.app.hestia.hidden")
         )
         return lab
+    }
+
+    static func skippedUnreadableLabFolder() -> Bool {
+        do {
+            let lab = try LabFixture.make()
+            let locked = try lab.directory(
+                lab.lab.appendingPathComponent("lab-unreadable", isDirectory: true)
+            )
+            try lab.write("secret", to: locked.appendingPathComponent("note.txt"))
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o000],
+                ofItemAtPath: locked.path
+            )
+            defer {
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: 0o755],
+                    ofItemAtPath: locked.path
+                )
+                lab.remove()
+            }
+            let listing = DirectoryWalk.listImmediate(url: locked)
+            let rows = SkippedPath.checklist(listing.skipped)
+            return rows.count == 1
+                && rows[0].title == "lab-unreadable"
+                && rows[0].displayReason == "Could not read this folder"
+                && listing.nodes.isEmpty
+        } catch {
+            fputs("skippedUnreadableLabFolder error: \(error)\n", stderr)
+            return false
+        }
     }
 }

@@ -19,6 +19,8 @@ swiftc -parse-as-library \
   "$ROOT/Hestia/Jobs/DeveloperJunkCatalog.swift" \
   "$ROOT/Hestia/Jobs/HomebrewCatalog.swift" \
   "$ROOT/Hestia/Jobs/PluginCatalog.swift" \
+  "$ROOT/Hestia/Scanner/FileIdentity.swift" \
+  "$ROOT/Hestia/Scanner/DirectoryWalk.swift" \
   "$ROOT/HestiaTests/LabFixture.swift" \
   "$ROOT/HestiaTests/LabIntegrationTests.swift"
 "$OUT"
