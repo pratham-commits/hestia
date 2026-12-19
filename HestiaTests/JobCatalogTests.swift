@@ -27,6 +27,9 @@ enum JobCatalogTests {
         failed += check("LaunchAgent Label is a leftover", leftoverLaunchAgent())
         failed += check("leftover why-line names the bundle ID", leftoverWhy())
         failed += check("lab leftover folder is a search root", leftoverLabRoot())
+        failed += check("leftover skips /Library/LaunchDaemons", leftoverSkipsSystemLaunchDaemons())
+        failed += check("leftover skips /Library/PrivilegedHelperTools", leftoverSkipsSystemPrivilegedHelpers())
+        failed += check("leftover still has lab LaunchDaemons", leftoverLabHasLaunchDaemons())
         failed += check("large files keep 100 MB and drop smaller", largeFilesFloor())
         failed += check("large files skip Documents", largeFilesSkipDocuments())
         failed += check("developer junk matches node_modules", developerJunkNamed())
@@ -607,6 +610,25 @@ enum JobCatalogTests {
         let support = lab.appendingPathComponent("Library/Application Support", isDirectory: true)
         return LeftoverCatalog.searchRoots(home: home, lab: lab).contains {
             ApplicationCatalog.normalizedPath($0.url) == ApplicationCatalog.normalizedPath(support)
+        }
+    }
+
+    static func leftoverSkipsSystemLaunchDaemons() -> Bool {
+        leftoverSkipsAbsolute("/Library/LaunchDaemons")
+    }
+
+    static func leftoverSkipsSystemPrivilegedHelpers() -> Bool {
+        leftoverSkipsAbsolute("/Library/PrivilegedHelperTools")
+    }
+
+    static func leftoverLabHasLaunchDaemons() -> Bool {
+        leftoverLabHas("Library/LaunchDaemons")
+    }
+
+    static func leftoverSkipsAbsolute(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        return !LeftoverCatalog.searchRoots(home: home).contains {
+            ApplicationCatalog.normalizedPath($0.url) == ApplicationCatalog.normalizedPath(url)
         }
     }
 
