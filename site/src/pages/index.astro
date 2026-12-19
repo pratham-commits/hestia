@@ -1,0 +1,102 @@
+---
+import "../styles/hearth.css";
+import { latestDmg } from "../lib/release";
+
+const dmg = await latestDmg();
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hestia</title>
+    <meta
+      name="description"
+      content="Hestia maps disk use on Apple Silicon and can Move to Trash."
+    />
+    <link rel="icon" href="/hearth-light.png" />
+  </head>
+  <body>
+    <main class="page">
+      <div class="mark" role="img" aria-label="Hestia"></div>
+      <p class="kicker">For the Mac</p>
+      <h1>Hestia</h1>
+      <p class="lede">See what takes space.</p>
+      <p class="intro">
+        Open a map of the disk. Find leftovers of gone apps. Move files to
+        Trash.
+      </p>
+
+      <div class="panel">
+        <a class="download" href={dmg.url} data-file={dmg.file}>Download for Mac</a>
+        <p class="meta">Apple Silicon. macOS 14 or later. {dmg.version}.</p>
+        <p class="file">{dmg.file}</p>
+        <p class="trash">Files leave the disk only through Trash.</p>
+        <div class="warn">
+          <p>The build is unsigned.</p>
+          <p>macOS will warn that the developer cannot be verified.</p>
+          <p>That is expected.</p>
+          <ol>
+            <li>Drag Hestia into Applications.</li>
+            <li>Right-click the app. Choose Open.</li>
+            <li>Click Open on the warning.</li>
+          </ol>
+        </div>
+      </div>
+
+      <h2>What it does</h2>
+      <div class="jobs">
+        <article>
+          <h3>Map</h3>
+          <p>
+            A picture of the disk. Click a folder to go in. It can show which
+            app a folder belongs to.
+          </p>
+        </article>
+        <article>
+          <h3>Applications</h3>
+          <p>The apps in Applications.</p>
+        </article>
+        <article>
+          <h3>Leftovers</h3>
+          <p>Files left after you remove an app.</p>
+        </article>
+        <article>
+          <h3>Large files</h3>
+          <p>Files 100 MB or larger.</p>
+        </article>
+        <article>
+          <h3>Developer junk</h3>
+          <p>Old caches from coding tools.</p>
+        </article>
+        <article>
+          <h3>Homebrew</h3>
+          <p>What Homebrew installed. Uninstall uses Homebrew.</p>
+        </article>
+        <article>
+          <h3>Plugins</h3>
+          <p>Things that start with the Mac, like login items.</p>
+        </article>
+      </div>
+
+      <p class="foot">
+        <a href="https://github.com/pratham-commits/hestia">Source</a>
+        · PolyForm Noncommercial 1.0.0. Personal use is allowed. Selling is not.
+      </p>
+    </main>
+    <script is:inline>
+      window.va =
+        window.va ||
+        function () {
+          (window.vaq = window.vaq || []).push(arguments);
+        };
+      document.querySelector(".download")?.addEventListener("click", (event) => {
+        const link = event.currentTarget;
+        const file = link instanceof HTMLElement ? link.dataset.file || "" : "";
+        window.va("event", { name: "Download", data: { file } });
+      });
+    </script>
+    <script defer src="/_vercel/insights/script.js"></script>
+  </body>
+</html>

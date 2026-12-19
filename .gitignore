@@ -33,3 +33,7 @@ docs/
 .cursor/*
 !.cursor/skills/
 !.cursor/skills/**
+site/node_modules/
+site/dist/
+site/.astro/
+site/.vercel/
