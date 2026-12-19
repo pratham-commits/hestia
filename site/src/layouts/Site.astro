@@ -20,35 +20,43 @@ const showBack = path !== "/";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#161310" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="icon" href="/favicon.ico?v=3" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=3" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=3" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
+    <link rel="mask-icon" href="/safari-pinned-tab.svg?v=3" color="#E07A48" />
   </head>
   <body>
-    <header class="bar">
-      <div class="bar-inner">
-        {
-          showBack ? (
-            <a class="chevron" href="/" aria-label="Back">&lt;</a>
-          ) : null
-        }
-        <a class="brand" href="/">
+    <main class="page">
+      {
+        showBack ? (
+          <p class="back">
+            <a class="chevron" href="/" aria-label="Back">
+              &lt;
+            </a>
+          </p>
+        ) : null
+      }
+      <header class="hero">
+        <a class="hero-link" href="/">
           <img
-            class="brand-mark"
-            src="/favicon-32.png"
-            srcset="/app-icon.png 2x"
-            width="28"
-            height="28"
+            class="mark"
+            src="/hearth-dark.png"
+            width="72"
+            height="72"
             alt=""
           />
-          Hestia
+          <p class="kicker">For the Mac</p>
+          <h1>Hestia</h1>
         </a>
-      </div>
-    </header>
-    <slot />
+        <p class="lede">See what takes space.</p>
+      </header>
+      <slot />
+    </main>
     <script is:inline src="/counts.js"></script>
     <script defer src="/_vercel/insights/script.js"></script>
   </body>

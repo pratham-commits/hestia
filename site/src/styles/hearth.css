@@ -1,12 +1,5 @@
 :root {
   --plaster: #f3ede3;
-  --linen: #e8dfd2;
-  --soot: #2c261e;
-  --dust: #6f675c;
-  --ember: #c45c32;
-  --sage: #5e7350;
-  --ash: #a39a8c;
-  --hair: rgba(44, 38, 30, 0.14);
   --pit: #161310;
   --char: #1e1a16;
   --bone: #e7dcce;
@@ -14,27 +7,14 @@
   --ember-dark: #e07a48;
   --sage-dark: #8aa078;
   --hair-dark: rgba(231, 220, 206, 0.16);
-  --bg: var(--plaster);
-  --panel: var(--linen);
-  --text: var(--soot);
-  --muted: var(--dust);
-  --accent: var(--ember);
-  --note: var(--sage);
-  --line: var(--hair);
-  --icon: url("/hearth-light.png");
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: var(--pit);
-    --panel: var(--char);
-    --text: var(--bone);
-    --muted: var(--dust-dark);
-    --accent: var(--ember-dark);
-    --note: var(--sage-dark);
-    --line: var(--hair-dark);
-    --icon: url("/hearth-dark.png");
-  }
+  --bg: var(--pit);
+  --panel: var(--char);
+  --text: var(--bone);
+  --muted: var(--dust-dark);
+  --accent: var(--ember-dark);
+  --note: var(--sage-dark);
+  --line: var(--hair-dark);
+  color-scheme: dark;
 }
 
 * {
@@ -56,29 +36,17 @@ body {
   line-height: 1.45;
 }
 
-.bar {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 50;
-  height: 3.25rem;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
+.page {
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 4.5rem 1.5rem 5rem;
 }
 
-.bar-inner {
-  max-width: 42rem;
-  height: 100%;
-  margin: 0 auto;
-  padding: 0 1.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.15rem;
+.back {
+  margin: 0 0 1.1rem;
 }
 
 .chevron {
-  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -97,28 +65,18 @@ body {
   filter: brightness(1.08);
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text);
-  text-decoration: none;
-  font-family: "New York", ui-serif, "Iowan Old Style", Palatino, Georgia, serif;
-  font-size: 1.15rem;
-  letter-spacing: -0.015em;
+.hero {
+  margin: 0 0 2rem;
 }
 
-.brand-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+.hero-link {
   display: block;
+  color: inherit;
+  text-decoration: none;
 }
 
-.page {
-  max-width: 42rem;
-  margin: 0 auto;
-  padding: 5.75rem 1.5rem 5rem;
+.hero-link:hover {
+  color: inherit;
 }
 
 .mark {
@@ -137,19 +95,19 @@ body {
   margin: 0 0 0.6rem;
 }
 
-h1 {
+.hero h1 {
   font-family: "New York", ui-serif, "Iowan Old Style", Palatino, Georgia, serif;
   font-weight: 500;
   font-size: 2.75rem;
   line-height: 1.1;
   letter-spacing: -0.02em;
-  margin: 0 0 1rem;
+  margin: 0;
 }
 
 .lede {
   font-size: 1.125rem;
   color: var(--text);
-  margin: 0 0 0.7rem;
+  margin: 0.7rem 0 0;
 }
 
 .intro {
@@ -170,6 +128,7 @@ h2 {
   grid-template-columns: 1fr 1fr;
   gap: 1.35rem 2rem;
   margin: 0 0 2.25rem;
+  overflow-wrap: break-word;
 }
 
 .jobs h3 {
@@ -182,11 +141,6 @@ h2 {
 .jobs p {
   margin: 0;
   font-size: 14px;
-}
-
-.jobs code {
-  font-family: "SF Mono", ui-monospace, Menlo, monospace;
-  font-size: 12.5px;
 }
 
 .panel,
@@ -295,10 +249,6 @@ h2 {
 .notes {
   font-size: 13px;
   color: var(--muted);
-}
-
-.nodmg,
-.notes {
   margin: 0.75rem 0 0;
 }
 
@@ -307,12 +257,6 @@ h2 {
   font-size: 13px;
   font-weight: 600;
   font-family: "SF Mono", ui-monospace, Menlo, monospace;
-}
-
-.trash {
-  margin: 0.85rem 0 0;
-  font-size: 14px;
-  color: var(--note);
 }
 
 a {
@@ -330,18 +274,11 @@ a {
 }
 
 @media (max-width: 520px) {
-  .bar-inner,
   .page {
-    padding-left: 1.15rem;
-    padding-right: 1.15rem;
+    padding: 3.2rem 1.15rem;
   }
 
-  .page {
-    padding-top: 5.1rem;
-    padding-bottom: 3.2rem;
-  }
-
-  h1 {
+  .hero h1 {
     font-size: 2.15rem;
   }
 
