@@ -92,8 +92,6 @@ struct StorageMapPane: View {
         }
         .padding(28)
         .background(Hearth.windowBackground(dark: dark))
-        .navigationTitle(node?.name ?? "Storage")
-        .toolbarBackground(Hearth.windowBackground(dark: dark), for: .windowToolbar)
         .sheet(isPresented: trashSheetPresented) {
             TrashPreviewSheet()
                 .environment(state)

@@ -1,5 +1,7 @@
 // Window root: FDA gate, or sidebar + the selected job.
-// Swift note: `NavigationSplitView` is the native sidebar-plus-detail layout.
+// Swift note: a plain `HStack` keeps both panes inside the window.
+// `NavigationSplitView` plus a spacer in either column can grow taller
+// than the window, which is how Applications went blank.
 
 internal import AppKit
 internal import SwiftUI
@@ -16,20 +18,7 @@ struct RootView: View {
             } else if state.isAwaitingInitialScan {
                 ScanWaitView()
             } else {
-                NavigationSplitView {
-                    SidebarView()
-                        .navigationSplitViewColumnWidth(min: 200, ideal: 228, max: 280)
-                } detail: {
-                    NavigationStack {
-                        switch state.job {
-                        case .storage:
-                            StorageMapPane()
-                        default:
-                            JobPlaceholderView(job: state.job)
-                        }
-                    }
-                }
-                .navigationSplitViewStyle(.balanced)
+                mainSplit
             }
         }
         .background(Hearth.windowBackground(dark: scheme == .dark))
@@ -41,6 +30,44 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             state.refreshFullDiskAccess()
+        }
+    }
+
+    /// Sidebar and job, both clipped to the window.
+    private var mainSplit: some View {
+        let dark = scheme == .dark
+        return HStack(spacing: 0) {
+            SidebarView()
+                .frame(width: 228)
+                .frame(maxHeight: .infinity)
+            Rectangle()
+                .fill(Hearth.hair(dark: dark))
+                .frame(width: 1)
+                .frame(maxHeight: .infinity)
+            jobPane
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .clipped()
+        .navigationTitle(windowTitle)
+    }
+
+    /// Title bar label: folder name on the map, job name on placeholders.
+    private var windowTitle: String {
+        if state.job != .storage {
+            return state.job.title
+        }
+        return state.currentNode?.name ?? "Storage"
+    }
+
+    /// Storage map, or a placeholder for jobs that are not built yet.
+    @ViewBuilder
+    private var jobPane: some View {
+        switch state.job {
+        case .storage:
+            StorageMapPane()
+        default:
+            JobPlaceholderView(job: state.job)
         }
     }
 }
