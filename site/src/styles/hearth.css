@@ -56,10 +56,63 @@ body {
   line-height: 1.45;
 }
 
+.bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: 3.25rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+
+.bar-inner {
+  max-width: 42rem;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.chevron {
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 1.35rem;
+  line-height: 1;
+  padding: 0.2rem 0.45rem 0.2rem 0;
+  font-weight: 500;
+}
+
+.chevron:hover,
+.chevron:focus-visible {
+  filter: brightness(1.08);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  text-decoration: none;
+  font-family: "New York", ui-serif, "Iowan Old Style", Palatino, Georgia, serif;
+  font-size: 1.15rem;
+  letter-spacing: -0.015em;
+}
+
+.brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--icon) center / cover no-repeat;
+}
+
 .page {
   max-width: 42rem;
   margin: 0 auto;
-  padding: 4.5rem 1.5rem 5rem;
+  padding: 5.75rem 1.5rem 5rem;
 }
 
 .mark {
@@ -250,21 +303,6 @@ h2 {
   font-family: "SF Mono", ui-monospace, Menlo, monospace;
 }
 
-.back {
-  margin: 0 0 1.6rem;
-  font-size: 15px;
-}
-
-.back a {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.back a:hover,
-.back a:focus-visible {
-  text-decoration: underline;
-}
-
 .trash {
   margin: 0.85rem 0 0;
   font-size: 14px;
@@ -286,8 +324,15 @@ a {
 }
 
 @media (max-width: 520px) {
+  .bar-inner,
   .page {
-    padding: 2.4rem 1.15rem 3.2rem;
+    padding-left: 1.15rem;
+    padding-right: 1.15rem;
+  }
+
+  .page {
+    padding-top: 5.1rem;
+    padding-bottom: 3.2rem;
   }
 
   h1 {

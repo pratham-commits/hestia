@@ -10,6 +10,9 @@ const {
   title = "Hestia",
   description = "Hestia maps disk use on Apple Silicon and can Move to Trash.",
 } = Astro.props;
+
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+const showBack = path !== "/";
 ---
 
 <!doctype html>
@@ -20,8 +23,25 @@ const {
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" href="/hearth-light.png" />
+    <link rel="icon" href="/hearth-dark.png" media="(prefers-color-scheme: dark)" />
+    <link rel="apple-touch-icon" href="/hearth-light.png" />
   </head>
   <body>
+    <header class="bar">
+      <div class="bar-inner">
+        {
+          showBack ? (
+            <a class="chevron" href="/" aria-label="Back">
+              {"<"}
+            </a>
+          ) : null
+        }
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true"></span>
+          Hestia
+        </a>
+      </div>
+    </header>
     <slot />
     <script is:inline src="/counts.js"></script>
     <script defer src="/_vercel/insights/script.js"></script>
