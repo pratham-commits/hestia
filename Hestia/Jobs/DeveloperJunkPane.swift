@@ -156,7 +156,7 @@ struct DeveloperJunkPane: View {
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }
                 Spacer(minLength: 12)
-                Text(hit.size > 0 ? ByteSize.format(hit.size) : "—")
+                Text(ByteSize.format(hit.size))
                     .font(Hearth.ui(13))
                     .monospacedDigit()
                     .foregroundStyle(Hearth.text(dark: dark))

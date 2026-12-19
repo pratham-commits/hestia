@@ -174,24 +174,20 @@ enum LeftoverCatalog {
         for hit in hits {
             byID[hit.bundleID, default: []].append(hit)
         }
-        return byID.keys.sorted().map { id in
+        return ranked(byID.keys.map { id in
             LeftoverGroup(
                 bundleID: id,
                 hits: (byID[id] ?? []).sorted { $0.size > $1.size }
             )
-        }
-        .sorted { lhs, rhs in
-            if lhs.size != rhs.size { return lhs.size > rhs.size }
-            return lhs.bundleID < rhs.bundleID
-        }
+        })
     }
 
     /// Groups whose bundle ID or title fuzzy-matches `query`, or whose path
     /// or why-line contains it. Discovery (`match`) stays exact reverse-DNS.
     static func matching(_ groups: [LeftoverGroup], query: String) -> [LeftoverGroup] {
         let needle = QueryMatch.needle(from: query)
-        if needle.isEmpty { return groups }
-        return groups.compactMap { group in
+        if needle.isEmpty { return ranked(groups) }
+        return ranked(groups.compactMap { group in
             if QueryMatch.fuzzy(group.bundleID, needle: needle)
                 || QueryMatch.fuzzy(group.title, needle: needle) {
                 return group
@@ -203,6 +199,14 @@ enum LeftoverCatalog {
             }
             if hits.isEmpty { return nil }
             return LeftoverGroup(bundleID: group.bundleID, hits: hits)
+        })
+    }
+
+    /// Largest leftover group first, then bundle ID.
+    static func ranked(_ groups: [LeftoverGroup]) -> [LeftoverGroup] {
+        groups.sorted { lhs, rhs in
+            if lhs.size != rhs.size { return lhs.size > rhs.size }
+            return lhs.bundleID < rhs.bundleID
         }
     }
 

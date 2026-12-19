@@ -90,6 +90,10 @@ enum JobCatalogTests {
         failed += check("developer junk title includes parent", developerJunkTitle())
         failed += check("developer junk scale many folders", developerJunkScale())
         failed += check("developer junk lists hidden lab children", developerJunkListsHidden())
+        failed += check("developer junk folder size walks contents", developerJunkFolderSizeWalksContents())
+        failed += check("developer junk merge keeps the larger size", developerJunkKeepsLargerSize())
+        failed += check("developer junk group is size descending", developerJunkGroupSortedBySize())
+        failed += check("leftover matching keeps size order", leftoverMatchingKeepsSizeOrder())
         failed += check("brew empty list", brewEmpty())
         failed += check("brew matching is case insensitive", brewMatching())
         failed += check("brew filter matches skipped letters", brewMatchingFuzzy())
@@ -1108,6 +1112,71 @@ enum JobCatalogTests {
                 home: home,
                 lab: lab
             )
+    }
+
+    static func developerJunkFolderSizeWalksContents() -> Bool {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-junk-size-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        defer { try? fm.removeItem(at: root) }
+        let nested = root.appendingPathComponent("node_modules", isDirectory: true)
+        do {
+            try fm.createDirectory(at: nested, withIntermediateDirectories: true)
+            try Data(repeating: 7, count: 50_000).write(to: nested.appendingPathComponent("x.js"))
+        } catch {
+            return false
+        }
+        return DeveloperJunkCatalog.folderSize(at: nested) >= 50_000
+    }
+
+    static func developerJunkKeepsLargerSize() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let url = lab.appendingPathComponent("node_modules")
+        let zero = DeveloperJunkHit(
+            url: url,
+            size: 0,
+            group: .javascriptPython,
+            rule: .namedFolder
+        )
+        let measured = DeveloperJunkHit(
+            url: url,
+            size: 80_000_000,
+            group: .javascriptPython,
+            rule: .namedFolder
+        )
+        let ranked = DeveloperJunkCatalog.ranked([zero, measured])
+        return ranked.count == 1 && ranked[0].size == 80_000_000
+    }
+
+    static func developerJunkGroupSortedBySize() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let next = leaf(".next", lab.appendingPathComponent(".next"), 1_000, .folder)
+        let modules = leaf("node_modules", lab.appendingPathComponent("node_modules"), 9_000, .folder)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [next, modules]),
+            sizeOf: { _ in 0 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        let groups = DeveloperJunkCatalog.grouped(hits)
+        return groups.count == 1
+            && groups[0].hits.map(\.url.lastPathComponent) == ["node_modules", ".next"]
+    }
+
+    static func leftoverMatchingKeepsSizeOrder() -> Bool {
+        let support = library("Application Support")
+        let small = leaf("com.small.app", support.appendingPathComponent("com.small.app"), 1_000, .folder)
+        let large = leaf("com.large.app", support.appendingPathComponent("com.large.app"), 50_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [small, large]),
+            installedIDs: [],
+            home: home
+        )
+        return LeftoverCatalog.matching(groups, query: "app").map(\.bundleID)
+            == ["com.large.app", "com.small.app"]
     }
 
     static func brewEmpty() -> Bool {
