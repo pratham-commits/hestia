@@ -75,6 +75,53 @@ struct SkippedPath: Identifiable, Hashable, Sendable {
     var url: URL
     /// Short reason such as `unreadable`.
     var reason: String
+
+    /// Folder name for the checklist row.
+    var title: String { url.lastPathComponent }
+
+    /// Line under the name: why this folder was skipped.
+    var displayReason: String {
+        switch reason {
+        case "other volume":
+            return "On another volume"
+        default:
+            return "Could not read this folder"
+        }
+    }
+
+    /// Unique skipped folders, parents only, path order.
+    ///
+    /// If Mail is skipped, Mail/V3 is not listed again. Same URL twice
+    /// collapses to one row.
+    static func checklist(_ skipped: [SkippedPath]) -> [SkippedPath] {
+        var seen: Set<URL> = []
+        var unique: [SkippedPath] = []
+        for item in skipped where seen.insert(item.url).inserted {
+            unique.append(item)
+        }
+        let sorted = unique.sorted {
+            $0.url.path.localizedCaseInsensitiveCompare($1.url.path) == .orderedAscending
+        }
+        return sorted.filter { item in
+            let path = item.url.path
+            return !sorted.contains { parent in
+                parent.url != item.url && path.hasPrefix(parent.url.path + "/")
+            }
+        }
+    }
+
+    /// Banner count: "3 folders could not be read."
+    static func summaryLine(_ skipped: [SkippedPath]) -> String? {
+        let rows = checklist(skipped)
+        switch rows.count {
+        case 0:
+            return nil
+        case 1:
+            return "1 folder could not be read."
+        default:
+            return "\(rows.count) folders could not be read."
+        }
+    }
 }
 
 /// Progress of the background walk.

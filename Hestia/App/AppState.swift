@@ -71,6 +71,8 @@ final class AppState {
     var scanPhase: ScanPhase = .idle
     /// Folders the walker could not read.
     var skipped: [SkippedPath] = []
+    /// Unique skipped folders for the storage-map checklist.
+    var skippedChecklist: [SkippedPath] { SkippedPath.checklist(skipped) }
     /// Mounted disks, internal first.
     var volumes: [VolumeDraft] = []
     /// Folder we have entered by double-click.
@@ -1167,9 +1169,11 @@ final class AppState {
         }
         let urls = [currentURL] + nested.filter { $0 != currentURL }
         Task { [weak self] in
-            guard let self, let cache = self.sizeCache else { return }
-            for url in urls where url != HestiaURLs.volumes {
-                await self.refreshFolder(url, mustScan: false, cache: cache)
+            guard let self else { return }
+            if let cache = self.sizeCache {
+                for url in urls where url != HestiaURLs.volumes {
+                    await self.refreshFolder(url, mustScan: false, cache: cache)
+                }
             }
             self.revealImmediateChildren(of: self.currentURL, prefetchNextLevel: true, force: true)
             for url in self.nested {
@@ -1365,6 +1369,9 @@ final class AppState {
         syncListedFolderSize(of: parent)
         listedFolders.insert(parent)
         listingFolders.remove(parent)
+        for path in listing.skipped where !skipped.contains(path) {
+            skipped.append(path)
+        }
         publishTree()
         if prefetchNextLevel {
             prefetchChildFolders(of: parent)

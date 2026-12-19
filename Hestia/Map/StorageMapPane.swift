@@ -68,7 +68,7 @@ struct StorageMapPane: View {
                     .accessibilityLabel("Click a selected tile or row again to deselect that item")
             }
 
-            if state.isScanPartial {
+            if state.isScanPartial || !state.skippedChecklist.isEmpty {
                 partialBanner(dark: dark)
             }
 
@@ -188,26 +188,57 @@ struct StorageMapPane: View {
     }
 
     private func partialBanner(dark: Bool) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(partialBannerCopy)
-                .font(Hearth.ui(12))
-                .foregroundStyle(Hearth.text(dark: dark))
-            Spacer()
-            Button("Relaunch") {
-                FullDiskAccess.relaunchApp()
+        VStack(alignment: .leading, spacing: 10) {
+            if state.isScanPartial {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(partialBannerCopy)
+                            .font(Hearth.ui(12))
+                            .foregroundStyle(Hearth.text(dark: dark))
+                        if let summary = SkippedPath.summaryLine(state.skipped) {
+                            Text(summary)
+                                .font(Hearth.mono(11))
+                                .foregroundStyle(Hearth.muted(dark: dark))
+                                .accessibilityIdentifier("skipped-folder-summary")
+                        }
+                    }
+                    Spacer()
+                    Button("Relaunch") {
+                        FullDiskAccess.relaunchApp()
+                    }
+                    .buttonStyle(.plain)
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.permanent(dark: dark))
+                    .underline()
+                }
+            } else if let summary = SkippedPath.summaryLine(state.skipped) {
+                Text(summary)
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.text(dark: dark))
+                    .accessibilityIdentifier("skipped-folder-summary")
             }
-            .buttonStyle(.plain)
-            .font(Hearth.ui(12))
-            .foregroundStyle(Hearth.permanent(dark: dark))
-            .underline()
+            if !state.skippedChecklist.isEmpty {
+                SkippedFolderListView(items: state.skippedChecklist, dark: dark)
+            }
         }
         .padding(12)
-        .background(Hearth.permanent(dark: dark).opacity(0.12))
+        .background(
+            (state.isScanPartial
+                ? Hearth.permanent(dark: dark).opacity(0.12)
+                : Hearth.ashFill(dark: dark)),
+            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 4)
-                .stroke(Hearth.permanent(dark: dark).opacity(0.45), lineWidth: 1)
+                .stroke(
+                    state.isScanPartial
+                        ? Hearth.permanent(dark: dark).opacity(0.45)
+                        : Hearth.hair(dark: dark),
+                    lineWidth: 1
+                )
         )
         .padding(.bottom, 12)
+        .accessibilityIdentifier("skipped-folder-banner")
     }
 
     private var partialBannerCopy: String {
