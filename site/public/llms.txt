@@ -1,0 +1,9 @@
+# Hestia
+
+Hestia is a Mac app for Apple Silicon. It maps disk use, lists large files, finds leftovers of gone apps, and can Move to Trash. arm64. macOS 14 or later.
+
+- Home: https://hestia-mac.vercel.app/
+- Versions: https://hestia-mac.vercel.app/versions
+- Source: https://github.com/pratham-commits/hestia
+- License: PolyForm Noncommercial 1.0.0. Personal use is allowed. Selling is not.
+- Latest disk image: https://github.com/pratham-commits/hestia/releases/download/v0.0.3/Hestia-0.0.3.dmg

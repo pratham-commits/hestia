@@ -1,5 +1,7 @@
 ---
 import SpeedInsights from "@vercel/speed-insights/astro";
+import { canonicalUrl, origin } from "../lib/site";
+import { latestFromCatalog, listCatalog } from "../lib/release";
 import "../styles/hearth.css";
 
 type Props = {
@@ -8,10 +10,52 @@ type Props = {
 };
 
 const {
-  title = "Hestia",
-  description = "Hestia maps disk use on Apple Silicon and can Move to Trash.",
+  title = "Hestia for Mac",
+  description = "Hestia maps disk use on Apple Silicon Macs and can Move to Trash.",
 } = Astro.props;
 
+const canonical = canonicalUrl(Astro.url.pathname);
+const ogImage = `${origin}/og.png`;
+const dmg = latestFromCatalog(await listCatalog());
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      name: "Hestia",
+      url: origin,
+      image: ogImage,
+      description,
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: "macOS 14 or later",
+      softwareVersion: dmg.version,
+      downloadUrl: dmg.url,
+      installUrl: dmg.url,
+      author: { "@type": "Person", name: "Pratham Shah" },
+      license:
+        "https://github.com/pratham-commits/hestia/blob/HEAD/LICENSE",
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+    },
+    {
+      "@type": "WebSite",
+      name: "Hestia",
+      url: origin,
+      description,
+    },
+    {
+      "@type": "WebPage",
+      name: title,
+      url: canonical,
+      description,
+      isPartOf: { "@type": "WebSite", url: origin },
+    },
+  ],
+};
 ---
 
 <!doctype html>
@@ -23,11 +67,35 @@ const {
     <meta name="theme-color" content="#161310" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href={canonical} />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+    <link
+      rel="alternate"
+      type="text/plain"
+      href="/llms.txt"
+      title="llms.txt"
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Hestia" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:alt" content="Hestia for the Mac" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
     <link rel="icon" href="/favicon.ico?v=4" sizes="any" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=4" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=4" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
     <link rel="mask-icon" href="/safari-pinned-tab.svg?v=4" color="#E07A48" />
+    <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   </head>
   <body>
     <main class="page">
@@ -39,6 +107,8 @@ const {
             width="72"
             height="72"
             alt=""
+            fetchpriority="high"
+            decoding="async"
           />
           <p class="kicker">For the Mac</p>
           <h1>Hestia</h1>
