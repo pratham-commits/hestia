@@ -22,6 +22,8 @@ enum LabIntegrationTests {
         failed += check("developer junk on-disk rows have sizes", developerJunkOnDiskHasSizes())
         failed += check("Documents under the fake home never go to Trash", documentsStay())
         failed += check("unreadable lab folder is listed as skipped", skippedUnreadableLabFolder())
+        failed += check("chmod 000 lab folder is a permission skip", skippedPermissionLabFolder())
+        failed += check("listImmediate of a lab tree is cheaper than remeasure", labListImmediateBeatsRemeasure())
         failed += check("leftover lab cookies and plugins are hits", leftoverLabNewPaths())
         if failed == 0 {
             fputs("lab integration tests passed\n", stdout)
@@ -452,10 +454,68 @@ enum LabIntegrationTests {
             let rows = SkippedPath.checklist(listing.skipped)
             return rows.count == 1
                 && rows[0].title == "lab-unreadable"
-                && rows[0].displayReason == "Could not read this folder"
+                && rows[0].displayReason == "Permission denied"
                 && listing.nodes.isEmpty
         } catch {
             fputs("skippedUnreadableLabFolder error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    static func skippedPermissionLabFolder() -> Bool {
+        do {
+            let lab = try LabFixture.make()
+            let locked = try lab.directory(
+                lab.lab.appendingPathComponent("lab-permission", isDirectory: true)
+            )
+            try lab.write("secret", to: locked.appendingPathComponent("note.txt"))
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o000],
+                ofItemAtPath: locked.path
+            )
+            defer {
+                try? FileManager.default.setAttributes(
+                    [.posixPermissions: 0o755],
+                    ofItemAtPath: locked.path
+                )
+                lab.remove()
+            }
+            let reason = SkippedPath.classify(url: locked)
+            let listing = DirectoryWalk.listImmediate(url: locked)
+            return reason == "permission"
+                && listing.skipped.contains { $0.reason == "permission" }
+        } catch {
+            fputs("skippedPermissionLabFolder error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    static func labListImmediateBeatsRemeasure() -> Bool {
+        do {
+            let lab = try LabFixture.make()
+            defer { lab.remove() }
+            let root = try lab.directory(
+                lab.lab.appendingPathComponent("many-kids", isDirectory: true)
+            )
+            for i in 0..<40 {
+                let child = try lab.directory(
+                    root.appendingPathComponent("kid-\(i)", isDirectory: true)
+                )
+                try lab.write(String(repeating: "x", count: 4096), to: child.appendingPathComponent("f.txt"))
+            }
+            let listStart = Date()
+            let listing = DirectoryWalk.listImmediate(url: root)
+            let listMS = Date().timeIntervalSince(listStart)
+            let measureStart = Date()
+            _ = try DirectoryWalk.measureImmediate(url: root)
+            let measureMS = Date().timeIntervalSince(measureStart)
+            return listing.nodes.count >= 40
+                && listing.skipped.isEmpty
+                && FolderReveal.remeasureBeforeShowingListing == false
+                && listMS < 0.4
+                && listMS <= measureMS + 0.05
+        } catch {
+            fputs("labListImmediateBeatsRemeasure error: \(error)\n", stderr)
             return false
         }
     }
