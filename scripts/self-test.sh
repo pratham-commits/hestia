@@ -7,5 +7,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 "$ROOT/scripts/test-deletion.sh"
 "$ROOT/scripts/test-applications.sh"
 "$ROOT/scripts/test-jobs.sh"
+"$ROOT/scripts/test-lab.sh"
 "$ROOT/scripts/build.sh"
 "$ROOT/build/Hestia.app/Contents/MacOS/Hestia" --self-test
