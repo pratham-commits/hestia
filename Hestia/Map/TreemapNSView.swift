@@ -41,6 +41,8 @@ final class TreemapNSView: NSView {
     var onNest: ((FileNode) -> Void)?
     var onEnter: ((FileNode) -> Void)?
     var onCollapse: ((URL) -> Void)?
+    /// Installed app that claims this path, if any.
+    var ownerOf: (URL) -> FolderOwner? = { _ in nil }
 
     override func layout() {
         super.layout()
@@ -258,6 +260,8 @@ final class TreemapNSView: NSView {
 
     private func drawLabel(_ node: FileNode, in frame: CGRect, text: NSColor, dark: Bool) {
         let pad: CGFloat = 8
+        let owner = ownerOf(node.url)
+        let showOwner = owner != nil && frame.height >= 62
         let showSize = frame.height >= 44
         let nameHeight: CGFloat = showSize ? 18 : max(16, frame.height - 10)
         let nameRect = CGRect(
@@ -267,6 +271,15 @@ final class TreemapNSView: NSView {
             height: nameHeight
         )
         drawString(node.name, in: nameRect, color: text, size: frame.height < 64 ? 11 : 13, serif: true, icon: node)
+        if showOwner, let owner {
+            let ownerRect = CGRect(
+                x: frame.minX + pad,
+                y: frame.minY + 26,
+                width: frame.width - pad * 2,
+                height: 16
+            )
+            drawString(owner.appName, in: ownerRect, color: text, size: 11, serif: false, icon: nil)
+        }
         guard showSize else { return }
         let sizeRect = CGRect(x: frame.minX + pad, y: frame.maxY - 22, width: frame.width - pad * 2, height: 16)
         drawString(ByteSize.format(node.size), in: sizeRect, color: text, size: 12, serif: false, icon: nil)
@@ -322,6 +335,7 @@ final class TreemapNSView: NSView {
         let title = node.name
         let sizeText = node.capacity.map { ByteSize.formatUsed(node.size, of: $0) }
             ?? ByteSize.format(node.size)
+        let ownerLine = ownerOf(url)?.ownedByLine
         let titleFont = NSFont.systemFont(ofSize: 13, weight: .medium)
         let sizeFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         let titleColor = NSColor.hearthHex(dark ? 0xE7DCCE : 0x2C261E)
@@ -336,14 +350,16 @@ final class TreemapNSView: NSView {
         ]
         let titleSize = (title as NSString).size(withAttributes: titleAttrs)
         let sizeLineSize = (sizeText as NSString).size(withAttributes: sizeAttrs)
+        let ownerSize = ownerLine.map { ($0 as NSString).size(withAttributes: sizeAttrs) } ?? .zero
         let padX: CGFloat = 10
         let padY: CGFloat = 7
         let gap: CGFloat = 2
+        let extra = ownerLine == nil ? 0 : ownerSize.height + gap
         var rect = CGRect(
             x: point.x + 16,
             y: point.y + 18,
-            width: ceil(max(titleSize.width, sizeLineSize.width)) + padX * 2,
-            height: ceil(titleSize.height + sizeLineSize.height + gap) + padY * 2
+            width: ceil(max(titleSize.width, sizeLineSize.width, ownerSize.width)) + padX * 2,
+            height: ceil(titleSize.height + sizeLineSize.height + extra + gap) + padY * 2
         )
         if rect.maxX > bounds.maxX - 4 { rect.origin.x = max(4, bounds.maxX - rect.width - 4) }
         if rect.maxY > bounds.maxY - 4 { rect.origin.y = max(4, point.y - rect.height - 10) }
@@ -367,8 +383,16 @@ final class TreemapNSView: NSView {
             at: CGPoint(x: rect.minX + padX, y: rect.minY + padY),
             withAttributes: titleAttrs
         )
+        var y = rect.minY + padY + titleSize.height + gap
+        if let ownerLine {
+            (ownerLine as NSString).draw(
+                at: CGPoint(x: rect.minX + padX, y: y),
+                withAttributes: sizeAttrs
+            )
+            y += ownerSize.height + gap
+        }
         (sizeText as NSString).draw(
-            at: CGPoint(x: rect.minX + padX, y: rect.minY + padY + titleSize.height + gap),
+            at: CGPoint(x: rect.minX + padX, y: y),
             withAttributes: sizeAttrs
         )
     }
@@ -385,11 +409,17 @@ final class TreemapNSView: NSView {
         if isSystem(node) {
             return NSColor.hearthHex(dark ? 0x4A5554 : 0x8B9897)
         }
+        if let owner = ownerOf(node.url) {
+            return NSColor.hearthOwnerFill(pigment: owner.pigment, dark: dark)
+        }
         return NSColor.hearthHex(dark ? 0x3A342C : 0xCFC6B8)
     }
 
     private func textColor(for node: FileNode, dark: Bool) -> NSColor {
         if isSystem(node) {
+            return NSColor.hearthHex(dark ? 0x161310 : 0xF3EDE3)
+        }
+        if ownerOf(node.url) != nil {
             return NSColor.hearthHex(dark ? 0x161310 : 0xF3EDE3)
         }
         return NSColor.hearthHex(dark ? 0xE7DCCE : 0x2C261E)

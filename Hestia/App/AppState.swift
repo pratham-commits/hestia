@@ -525,6 +525,17 @@ final class AppState {
         return ApplicationCatalog.apps(childrenOf: { children(of: $0) })
     }
 
+    /// Longest-prefix owner map for the storage map.
+    var ownershipIndex: OwnershipIndex {
+        _ = treeRevision
+        return OwnershipIndex.make(apps: installedApps)
+    }
+
+    /// App that owns `url`, if an installed bundle claims it.
+    func owner(of url: URL) -> FolderOwner? {
+        ownershipIndex.owner(of: url)
+    }
+
     /// Whether any Application folder is still listing.
     var isListingApplications: Bool {
         ApplicationCatalog.searchRoots().contains { listingFolders.contains($0) }

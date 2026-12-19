@@ -99,14 +99,15 @@ struct StorageMapPane: View {
                             onToggleSelect: { state.toggleSelection(of: $0) },
                             onNest: { state.nest($0) },
                             onEnter: { state.enter($0) },
-                            onCollapse: { state.collapse($0) }
+                            onCollapse: { state.collapse($0) },
+                            ownerOf: { state.owner(of: $0) }
                         )
                         .frame(width: geo.size.width, height: geo.size.height)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
                     InspectBar(dark: dark)
-                    MapLegendView(dark: dark)
+                    MapLegendView(dark: dark, owners: visibleOwners)
                 } else {
                     StorageListView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -246,5 +247,19 @@ struct StorageMapPane: View {
             return "This scan started before Full Disk Access was on. Relaunch once to include Mail and other protected folders."
         }
         return "Protected folders are omitted until Full Disk Access is on. Grant it, then relaunch once."
+    }
+
+    /// Owners of the tiles on screen, largest first, capped at six chips.
+    private var visibleOwners: [FolderOwner] {
+        var seen: Set<String> = []
+        var owners: [FolderOwner] = []
+        for node in state.displayChildren(of: state.currentURL) {
+            guard let owner = state.owner(of: node.url) else { continue }
+            if seen.insert(owner.bundleID).inserted {
+                owners.append(owner)
+            }
+            if owners.count == 6 { break }
+        }
+        return owners
     }
 }

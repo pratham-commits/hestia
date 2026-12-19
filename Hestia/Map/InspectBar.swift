@@ -86,10 +86,16 @@ struct InspectBar: View {
         if node.isRollup {
             return "Rolled-up smaller items · \(size) on disk"
         }
+        let sizeLine: String
         if !node.usesPhysicalSize {
-            return "\(size) logical"
+            sizeLine = "\(size) logical"
+        } else {
+            sizeLine = "\(size) on disk"
         }
-        return "\(size) on disk"
+        if let owner = state.owner(of: node.url) {
+            return "\(owner.ownedByLine) · \(sizeLine)"
+        }
+        return sizeLine
     }
 
     private func blockedCopy(_ node: FileNode) -> String {

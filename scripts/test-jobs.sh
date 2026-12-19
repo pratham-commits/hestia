@@ -19,6 +19,7 @@ swiftc -parse-as-library \
   "$ROOT/Hestia/Jobs/DeveloperJunkCatalog.swift" \
   "$ROOT/Hestia/Jobs/HomebrewCatalog.swift" \
   "$ROOT/Hestia/Jobs/PluginCatalog.swift" \
+  "$ROOT/Hestia/Jobs/OwnershipIndex.swift" \
   "$ROOT/HestiaTests/JobCatalogTests.swift"
 "$OUT"
 echo "ok  job catalog tests"

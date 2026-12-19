@@ -120,6 +120,14 @@ enum JobCatalogTests {
         failed += check("skipped checklist sorts by path", skippedChecklistSortsByPath())
         failed += check("skipped summary names the count", skippedSummaryCount())
         failed += check("skipped other-volume reason is plain English", skippedOtherVolumeReason())
+        failed += check("ownership labels a Support folder by bundle ID", ownershipBundleIDFolder())
+        failed += check("ownership labels a Support folder by app name", ownershipDisplayNameFolder())
+        failed += check("ownership does not guess a substring name", ownershipSkipsSubstringName())
+        failed += check("ownership longest prefix wins", ownershipLongestPrefixWins())
+        failed += check("ownership team-prefixed container matches", ownershipTeamPrefix())
+        failed += check("ownership skips a gone app", ownershipSkipsGoneApp())
+        failed += check("ownership pigment is stable", ownershipPigmentStable())
+        failed += check("ownership inspect line names the app", ownershipOwnedByLine())
         if failed == 0 {
             fputs("job catalog tests passed\n", stdout)
             exit(0)
@@ -1519,6 +1527,100 @@ enum JobCatalogTests {
                 url: URL(fileURLWithPath: "/Users/test-home/Library/Mail"),
                 reason: "unreadable"
             ).displayReason == "Could not read this folder"
+    }
+
+    static func ownershipBundleIDFolder() -> Bool {
+        let index = ownershipIndex()
+        let folder = home.appendingPathComponent(
+            "Library/Application Support/com.slack.Slack",
+            isDirectory: true
+        )
+        return index.owner(of: folder)?.appName == "Slack"
+    }
+
+    static func ownershipDisplayNameFolder() -> Bool {
+        let index = ownershipIndex()
+        let folder = home.appendingPathComponent(
+            "Library/Application Support/Slack",
+            isDirectory: true
+        )
+        return index.owner(of: folder)?.appName == "Slack"
+            && index.owner(of: folder)?.bundleID == "com.slack.Slack"
+    }
+
+    static func ownershipSkipsSubstringName() -> Bool {
+        let index = ownershipIndex()
+        let folder = home.appendingPathComponent(
+            "Library/Application Support/Slack Helper",
+            isDirectory: true
+        )
+        return index.owner(of: folder) == nil
+    }
+
+    static func ownershipLongestPrefixWins() -> Bool {
+        let index = ownershipIndex()
+        let nested = home.appendingPathComponent(
+            "Library/Application Support/com.slack.Slack/Cache",
+            isDirectory: true
+        )
+        return index.owner(of: nested)?.appName == "Slack"
+    }
+
+    static func ownershipTeamPrefix() -> Bool {
+        let index = ownershipIndex()
+        let folder = home.appendingPathComponent(
+            "Library/Containers/ABCDEFGHIJ.com.slack.Slack",
+            isDirectory: true
+        )
+        return index.owner(of: folder)?.appName == "Slack"
+    }
+
+    static func ownershipSkipsGoneApp() -> Bool {
+        let index = ownershipIndex()
+        let folder = home.appendingPathComponent(
+            "Library/Application Support/com.gone.app",
+            isDirectory: true
+        )
+        return index.owner(of: folder) == nil
+    }
+
+    static func ownershipPigmentStable() -> Bool {
+        FolderOwner.pigment(for: "com.slack.Slack")
+            == FolderOwner.pigment(for: "com.slack.Slack")
+            && FolderOwner.pigment(for: "com.slack.Slack")
+            != FolderOwner.pigment(for: "com.apple.Safari")
+    }
+
+    static func ownershipOwnedByLine() -> Bool {
+        FolderOwner(
+            bundleID: "com.slack.Slack",
+            appName: "Slack",
+            pigment: 0
+        ).ownedByLine == "Owned by Slack"
+    }
+
+    static func ownershipIndex() -> OwnershipIndex {
+        let slack = InstalledApp(
+            url: URL(fileURLWithPath: "/Applications/Slack.app"),
+            name: "Slack",
+            version: "1.0",
+            bundleIdentifier: "com.slack.Slack",
+            size: 80_000_000,
+            location: .computer
+        )
+        let safari = InstalledApp(
+            url: URL(fileURLWithPath: "/System/Applications/Safari.app"),
+            name: "Safari",
+            version: "18",
+            bundleIdentifier: "com.apple.Safari",
+            size: 40_000_000,
+            location: .system
+        )
+        return OwnershipIndex.make(apps: [slack, safari], home: home, lab: lab)
+    }
+
+    static var lab: URL {
+        URL(fileURLWithPath: "/tmp/hestia-trash-lab", isDirectory: true)
     }
 
     static func library(_ name: String) -> URL {
