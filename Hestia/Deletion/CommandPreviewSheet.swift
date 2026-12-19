@@ -194,13 +194,20 @@ struct CommandPreviewSheet: View {
                 }
             }
         )) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.title)
-                    .font(Hearth.ui(13))
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(Hearth.ui(13))
+                        .foregroundStyle(Hearth.text(dark: dark))
+                    Text(item.detail)
+                        .font(Hearth.mono(11))
+                        .foregroundStyle(Hearth.muted(dark: dark))
+                }
+                Spacer(minLength: 12)
+                Text(ByteSize.format(item.size))
+                    .font(Hearth.ui(12))
+                    .monospacedDigit()
                     .foregroundStyle(Hearth.text(dark: dark))
-                Text(item.detail)
-                    .font(Hearth.mono(11))
-                    .foregroundStyle(Hearth.muted(dark: dark))
             }
         }
         .toggleStyle(.checkbox)
@@ -208,8 +215,8 @@ struct CommandPreviewSheet: View {
         .padding(.vertical, 5)
         .accessibilityLabel(
             state.commandIncludedIDs.contains(item.id)
-                ? "Include \(item.title) in prune"
-                : "Exclude \(item.title) from prune"
+                ? "Include \(item.title) in prune, \(ByteSize.format(item.size))"
+                : "Exclude \(item.title) from prune, \(ByteSize.format(item.size))"
         )
         .overlay(alignment: .bottom) {
             Rectangle()

@@ -15,6 +15,8 @@ struct DockerReclaimItem: Identifiable, Hashable, Sendable {
     var title: String
     /// Extra line: image, status, driver.
     var detail: String
+    /// Reclaimable bytes. 0 when Docker does not report a size.
+    var size: Int64 = 0
 }
 
 /// Lists unused Docker objects by calling `docker` with read-only list flags.
@@ -29,25 +31,29 @@ enum DockerPruneCatalog {
                 kind: .container,
                 dockerID: "abc123def456",
                 title: "lab-exited",
-                detail: "alpine · Exited (0) 2 days ago"
+                detail: "alpine · Exited (0) 2 days ago",
+                size: 8_190
             ),
             DockerReclaimItem(
                 kind: .network,
                 dockerID: "netabc123",
                 title: "lab-orphan-net",
-                detail: "bridge network"
+                detail: "bridge network",
+                size: 0
             ),
             DockerReclaimItem(
                 kind: .image,
                 dockerID: "sha256:deadbeef",
                 title: "<none>:<none>",
-                detail: "12.3 MB"
+                detail: "dangling image",
+                size: 12_300_000
             ),
             DockerReclaimItem(
                 kind: .buildCache,
                 dockerID: "build-cache",
                 title: "Dangling build cache",
-                detail: "docker builder prune"
+                detail: "docker builder prune",
+                size: 41_000_000
             ),
         ]
         if volumes {
@@ -56,7 +62,8 @@ enum DockerPruneCatalog {
                     kind: .volume,
                     dockerID: "lab-pgdata",
                     title: "lab-pgdata",
-                    detail: "local volume"
+                    detail: "local volume",
+                    size: 243_000_000
                 ),
                 at: 3
             )
@@ -87,9 +94,9 @@ enum DockerPruneCatalog {
         for status in ["exited", "created", "dead"] {
             collect(
                 [
-                    "ps", "-a",
+                    "ps", "-a", "--size",
                     "--filter", "status=\(status)",
-                    "--format", "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}",
+                    "--format", "{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Size}}",
                 ],
                 parse: containers(from:)
             )
@@ -108,13 +115,22 @@ enum DockerPruneCatalog {
                 parse: volumes(from:)
             )
         }
+        var cacheSize: Int64 = 0
+        do {
+            cacheSize = buildCacheBytes(from: try run(docker, [
+                "system", "df", "--format", "{{.Type}}\t{{.Size}}\t{{.Reclaimable}}",
+            ]))
+        } catch {
+            if lastError == nil { lastError = listFailureCopy(from: error) }
+        }
         if lastError == nil || !found.isEmpty {
             found.append(
                 DockerReclaimItem(
                     kind: .buildCache,
                     dockerID: "build-cache",
                     title: "Dangling build cache",
-                    detail: "docker builder prune"
+                    detail: "docker builder prune",
+                    size: cacheSize
                 )
             )
         }
@@ -158,11 +174,13 @@ enum DockerPruneCatalog {
             let name = parts[1]
             let image = parts.count > 2 ? parts[2] : ""
             let status = parts.count > 3 ? parts[3] : "stopped"
+            let size = parts.count > 4 ? bytes(fromDockerSize: parts[4]) : 0
             return DockerReclaimItem(
                 kind: .container,
                 dockerID: dockerID,
                 title: name.isEmpty ? dockerID : name,
-                detail: [image, status].filter { !$0.isEmpty }.joined(separator: " · ")
+                detail: [image, status].filter { !$0.isEmpty }.joined(separator: " · "),
+                size: size
             )
         }
     }
@@ -180,7 +198,8 @@ enum DockerPruneCatalog {
                 kind: .network,
                 dockerID: dockerID,
                 title: name,
-                detail: driver.isEmpty ? "unused network" : "\(driver) network"
+                detail: driver.isEmpty ? "unused network" : "\(driver) network",
+                size: 0
             )
         }
     }
@@ -199,7 +218,8 @@ enum DockerPruneCatalog {
                 kind: .image,
                 dockerID: dockerID,
                 title: title,
-                detail: size.isEmpty ? "dangling image" : size
+                detail: "dangling image",
+                size: bytes(fromDockerSize: size)
             )
         }
     }
@@ -215,9 +235,52 @@ enum DockerPruneCatalog {
                 kind: .volume,
                 dockerID: name,
                 title: name,
-                detail: driver.isEmpty ? "unused volume" : "\(driver) volume"
+                detail: driver.isEmpty ? "unused volume" : "\(driver) volume",
+                size: 0
             )
         }
+    }
+
+    /// Writable-layer or image size from Docker’s human string. Drops `(virtual …)`.
+    static func bytes(fromDockerSize raw: String) -> Int64 {
+        let head = raw.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: true)
+            .first.map { String($0) } ?? raw
+        let trimmed = head.trimmingCharacters(in: .whitespacesAndNewlines)
+        var number = ""
+        var unit = ""
+        for character in trimmed {
+            if character.isNumber || character == "." {
+                number.append(character)
+            } else if !character.isWhitespace {
+                unit.append(character)
+            }
+        }
+        guard let value = Double(number) else { return 0 }
+        switch unit.lowercased() {
+        case "b":
+            return Int64(value.rounded())
+        case "kb", "kib":
+            return Int64((value * 1_000).rounded())
+        case "mb", "mib":
+            return Int64((value * 1_000_000).rounded())
+        case "gb", "gib":
+            return Int64((value * 1_000_000_000).rounded())
+        case "tb", "tib":
+            return Int64((value * 1_000_000_000_000).rounded())
+        default:
+            return 0
+        }
+    }
+
+    /// Reclaimable build-cache bytes from `docker system df`.
+    static func buildCacheBytes(from output: String) -> Int64 {
+        for parts in rows(from: output) {
+            guard parts.count >= 3 else { continue }
+            if parts[0].localizedCaseInsensitiveContains("Build Cache") {
+                return bytes(fromDockerSize: parts[2])
+            }
+        }
+        return 0
     }
 
     /// Copy when a list call fails. Daemon-down is “not running”, never “error 2”.

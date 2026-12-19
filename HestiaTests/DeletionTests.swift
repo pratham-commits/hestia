@@ -95,6 +95,9 @@ enum DeletionTests {
         failed += check("docker listing empty failure is not running", dockerListingEmptyFailure())
         failed += check("ExternalRefusal copy is not error 2", dockerRefusalCopyIsPlain())
         failed += check("current docker CLI daemon-down text is not running", dockerListingCurrentCLIText())
+        failed += check("docker size parses writable layer", dockerParsesWritableSize())
+        failed += check("docker container row keeps a size", dockerParsesContainerSize())
+        failed += check("docker build cache size from system df", dockerParsesBuildCacheSize())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -554,12 +557,13 @@ enum DeletionTests {
 
     static func dockerParsesContainers() -> Bool {
         let items = DockerPruneCatalog.containers(
-            from: "abc123def456\tlab-exited\talpine\tExited (0) 2 days ago\n"
+            from: "abc123def456\tlab-exited\talpine\tExited (0) 2 days ago\t8.19kB (virtual 957MB)\n"
         )
         return items.count == 1
             && items[0].title == "lab-exited"
             && items[0].dockerID == "abc123def456"
             && items[0].kind == .container
+            && items[0].size == 8_190
     }
 
     static func dockerSkipsReservedNetworks() -> Bool {
@@ -627,6 +631,22 @@ enum DeletionTests {
         return copy.contains("Cannot connect")
             && !copy.contains("ExternalRefusal")
             && !copy.contains("error 2")
+    }
+
+    static func dockerParsesWritableSize() -> Bool {
+        DockerPruneCatalog.bytes(fromDockerSize: "8.19kB (virtual 957MB)") == 8_190
+            && DockerPruneCatalog.bytes(fromDockerSize: "10.7GB") == 10_700_000_000
+            && DockerPruneCatalog.bytes(fromDockerSize: "0B") == 0
+    }
+
+    static func dockerParsesContainerSize() -> Bool {
+        dockerParsesContainers()
+    }
+
+    static func dockerParsesBuildCacheSize() -> Bool {
+        DockerPruneCatalog.buildCacheBytes(
+            from: "Images\t10.7GB\t8.114GB (75%)\nBuild Cache\t41MB\t12.3MB (30%)\n"
+        ) == 12_300_000
     }
 
     static func dockerListingCurrentCLIText() -> Bool {
