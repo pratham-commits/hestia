@@ -37,6 +37,8 @@
 		E70527B0837C8ACE5019762F /* FileNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileNode.swift; sourceTree = "<group>"; };
 		81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KindGlyph.swift; sourceTree = "<group>"; };
 		451733779B6E7A8018AA953C /* ShrineIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShrineIcons.swift; sourceTree = "<group>"; };
+		A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationCatalog.swift; sourceTree = "<group>"; };
+		A11CACE23APPPANE0000001 /* ApplicationsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationsPane.swift; sourceTree = "<group>"; };
 		8F071072374201B0DC3596B1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = wrapper.plist; path = Info.plist; sourceTree = "<group>"; };
 		C0A1B2C3D4E5F60718293A4B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7D1043473D55BFA90E8530D3 /* Hestia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hestia.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -73,6 +75,8 @@
 		D3E730CABF6252A7F32FBA5F /* FileNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70527B0837C8ACE5019762F /* FileNode.swift */; };
 		6E372EFE64AC7F8E88A07CDD /* KindGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */; };
 		10FF0C18A5FC83E1AD7451FA /* ShrineIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451733779B6E7A8018AA953C /* ShrineIcons.swift */; };
+		A11CACE22APPCATAL000002 /* ApplicationCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */; };
+		A11CACE24APPPANE0000002 /* ApplicationsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE23APPPANE0000001 /* ApplicationsPane.swift */; };
 		D0E1F2A3B4C5D6E7F8091A2B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60718293A4B /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -138,6 +142,15 @@
 			path = Permissions;
 			sourceTree = "<group>";
 		};
+		A11CACE20JOBSGROUP00000 /* Jobs */ = {
+			isa = PBXGroup;
+			children = (
+				A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */,
+				A11CACE23APPPANE0000001 /* ApplicationsPane.swift */,
+			);
+			path = Jobs;
+			sourceTree = "<group>";
+		};
 		1DD6474FCB42DDA6FEFB4E57 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
@@ -154,6 +167,7 @@
 			children = (
 				2627BF499EE28C329A0D3E16 /* App */,
 				A11CACE10DELETION000000 /* Deletion */,
+				A11CACE20JOBSGROUP00000 /* Jobs */,
 				E94BD22BFB32984A3A56BB40 /* Map */,
 				A090967F2EE789D966F07502 /* Scanner */,
 				F7FF9D7B4D3B04B26F352670 /* Permissions */,
@@ -216,6 +230,8 @@
 				D3E730CABF6252A7F32FBA5F /* FileNode.swift in Sources */,
 				6E372EFE64AC7F8E88A07CDD /* KindGlyph.swift in Sources */,
 				10FF0C18A5FC83E1AD7451FA /* ShrineIcons.swift in Sources */,
+				A11CACE22APPCATAL000002 /* ApplicationCatalog.swift in Sources */,
+				A11CACE24APPPANE0000002 /* ApplicationsPane.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

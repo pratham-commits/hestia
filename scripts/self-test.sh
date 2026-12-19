@@ -5,5 +5,6 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 "$ROOT/scripts/test-packer.sh"
 "$ROOT/scripts/test-cache.sh"
 "$ROOT/scripts/test-deletion.sh"
+"$ROOT/scripts/test-applications.sh"
 "$ROOT/scripts/build.sh"
 "$ROOT/build/Hestia.app/Contents/MacOS/Hestia" --self-test

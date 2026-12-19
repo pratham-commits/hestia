@@ -19,12 +19,12 @@ struct JobPlaceholderView: View {
                 Text(job.title)
                     .font(Hearth.title(28, display: true))
                     .foregroundStyle(Hearth.text(dark: dark))
-                Text("This job is not built yet. Storage map is the live job, including Trash.")
+                Text("This job is not built yet. Storage map and Applications are live.")
                     .font(Hearth.ui(14))
                     .foregroundStyle(Hearth.muted(dark: dark))
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Back to Storage map") {
-                    state.job = .storage
+                    state.openJob(.storage)
                 }
                 .buttonStyle(.plain)
                 .font(Hearth.ui(13))

@@ -116,19 +116,6 @@ struct StorageMapPane: View {
         }
         .padding(28)
         .background(Hearth.windowBackground(dark: dark))
-        .sheet(isPresented: trashSheetPresented) {
-            TrashPreviewSheet()
-                .environment(state)
-        }
-    }
-
-    private var trashSheetPresented: Binding<Bool> {
-        Binding(
-            get: { !state.trashPreview.isEmpty },
-            set: { open in
-                if !open { state.cancelTrash() }
-            }
-        )
     }
 
     private func crumbRow(dark: Bool) -> some View {

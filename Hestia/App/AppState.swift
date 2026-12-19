@@ -5,7 +5,7 @@ internal import CoreServices
 internal import Foundation
 internal import Observation
 
-/// Sidebar job. Only storage is implemented in milestone 1.
+/// Sidebar job. Storage map and Applications are live; the rest are placeholders.
 enum JobSection: String, CaseIterable, Identifiable, Sendable {
     case storage
     case applications
@@ -45,7 +45,7 @@ enum JobSection: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this milestone implements the job.
-    var isBuilt: Bool { self == .storage }
+    var isBuilt: Bool { self == .storage || self == .applications }
 }
 
 /// Map versus Finder-style list.
@@ -98,6 +98,8 @@ final class AppState {
     var treeRevision = 0
     /// Folders whose immediate children are being listed right now.
     var listingFolders: Set<URL> = []
+    /// App bundles currently being measured for a real on-disk size.
+    var measuringAppURLs: Set<URL> = []
 
     @ObservationIgnored private var nodes: [URL: FileNode] = [:]
     @ObservationIgnored private var childrenOf: [URL: [URL]] = [:]
@@ -123,6 +125,10 @@ final class AppState {
     @ObservationIgnored private var dirtyTask: Task<Void, Never>?
     /// Highest FSEvents id seen since the last persist.
     @ObservationIgnored private var pendingEventID: UInt64 = 0
+    /// App bundles whose size we already applied this scan.
+    @ObservationIgnored private var measuredAppURLs: Set<URL> = []
+    /// Background bundle-size walk for the Applications job.
+    @ObservationIgnored private var appSizeTask: Task<Void, Never>?
 
     /// Folders written during the first scan. For the wait screen.
     var scanFolderCount = 0
@@ -177,8 +183,22 @@ final class AppState {
     /// Immediate children of `url`, size descending.
     func children(of url: URL) -> [FileNode] {
         _ = treeRevision
-        let ids = childrenOf[url] ?? []
+        let ids = childrenOf[storedURL(matching: url) ?? url] ?? []
         return ids.compactMap { nodes[$0] }.sorted { $0.size > $1.size }
+    }
+
+    /// Stored URL that is the same path as `url`, if the tree already has it.
+    ///
+    /// `URL(fileURLWithPath:isDirectory:)` adds a trailing slash when the
+    /// folder is missing on disk. Tests and `~/Applications` can then miss
+    /// the node keyed without that slash.
+    private func storedURL(matching url: URL) -> URL? {
+        if nodes[url] != nil || childrenOf[url] != nil { return url }
+        let path = ApplicationCatalog.normalizedPath(url)
+        if let key = nodes.keys.first(where: { ApplicationCatalog.normalizedPath($0) == path }) {
+            return key
+        }
+        return childrenOf.keys.first { ApplicationCatalog.normalizedPath($0) == path }
     }
 
     /// Children shown on the map and list, largest first. Drops duplicate
@@ -214,7 +234,9 @@ final class AppState {
     /// Node stored for `url`, if the scan has produced one.
     func node(at url: URL) -> FileNode? {
         _ = treeRevision
-        return nodes[url]
+        if let node = nodes[url] { return node }
+        guard let key = storedURL(matching: url) else { return nil }
+        return nodes[key]
     }
 
     /// Rechecks Full Disk Access. A grant on this process never turns back off,
@@ -267,6 +289,10 @@ final class AppState {
         isSelecting = false
         listingFolders = []
         listedFolders = []
+        measuringAppURLs = []
+        measuredAppURLs = []
+        appSizeTask?.cancel()
+        appSizeTask = nil
         loadedCompleteCache = false
         scanFolderCount = 0
         scanProgressPath = ""
@@ -380,6 +406,138 @@ final class AppState {
         leaveSelecting()
     }
 
+    /// Opens a sidebar job. Selection and an open Trash sheet do not follow
+    /// the user into a different pane.
+    func openJob(_ job: JobSection) {
+        if self.job == job { return }
+        cancelTrash()
+        leaveSelecting()
+        selectedURL = nil
+        self.job = job
+        if job == .applications {
+            prepareApplicationsJob()
+        }
+    }
+
+    /// Lists the three Application folders from the existing tree.
+    func prepareApplicationsJob() {
+        for url in ApplicationCatalog.searchRoots() {
+            let uncap = ApplicationCatalog.shouldListEveryChild(of: url)
+            revealImmediateChildren(
+                of: url,
+                prefetchNextLevel: true,
+                force: false,
+                childLimit: uncap ? nil : DirectoryWalk.immediateChildLimit
+            )
+        }
+        ensureAppBundleSizes()
+    }
+
+    /// Re-lists Application folders and remeasures bundles that are still missing.
+    func refreshApplications() {
+        measuredAppURLs = []
+        measuringAppURLs = []
+        appSizeTask?.cancel()
+        appSizeTask = nil
+        for url in ApplicationCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: url,
+                prefetchNextLevel: true,
+                force: true,
+                childLimit: nil
+            )
+            for child in children(of: url) where child.kind == .folder && !ApplicationCatalog.isApplicationBundle(child) {
+                revealImmediateChildren(
+                    of: child.url,
+                    prefetchNextLevel: false,
+                    force: true,
+                    childLimit: nil
+                )
+            }
+        }
+        ensureAppBundleSizes()
+    }
+
+    /// Installed apps from the scan tree, largest first.
+    ///
+    /// - Complexity: O(n) in the number of children of the three
+    ///   Application folders.
+    var installedApps: [InstalledApp] {
+        _ = treeRevision
+        return ApplicationCatalog.apps(childrenOf: { children(of: $0) })
+    }
+
+    /// Whether any Application folder is still listing.
+    var isListingApplications: Bool {
+        ApplicationCatalog.searchRoots().contains { listingFolders.contains($0) }
+    }
+
+    /// Walks `.app` bundles that the main scan stored as 96-byte files, then
+    /// writes the real size into the same size cache the map uses.
+    func ensureAppBundleSizes() {
+        guard appSizeTask == nil else { return }
+        let pending = installedApps.map(\.url).filter { url in
+            !measuredAppURLs.contains(url) && !measuringAppURLs.contains(url)
+        }
+        guard !pending.isEmpty else { return }
+        for url in pending {
+            measuringAppURLs.insert(url)
+        }
+        let generation = scanGeneration
+        appSizeTask = Task { [weak self] in
+            for url in pending {
+                if Task.isCancelled { break }
+                guard let self else { break }
+                if generation != self.scanGeneration { break }
+                if let cache = self.sizeCache,
+                   let row = try? cache.folder(at: url),
+                   row.size > 0 {
+                    self.applyAppBundleSize(url, physical: row.size, logical: row.logicalSize, generation: generation)
+                    continue
+                }
+                let draft = try? await DirectoryWalk.measureBundle(url: url) {
+                    Task.isCancelled
+                }
+                self.applyAppBundleSize(
+                    url,
+                    physical: draft?.size ?? 0,
+                    logical: draft?.logicalSize ?? 0,
+                    generation: generation,
+                    cacheDraft: draft
+                )
+            }
+            self?.appSizeTask = nil
+            self?.ensureAppBundleSizes()
+        }
+    }
+
+    /// Writes a measured bundle size onto the tree node and the size cache.
+    private func applyAppBundleSize(
+        _ url: URL,
+        physical: Int64,
+        logical: Int64,
+        generation: Int,
+        cacheDraft: NodeDraft? = nil
+    ) {
+        guard generation == scanGeneration else { return }
+        measuringAppURLs.remove(url)
+        measuredAppURLs.insert(url)
+        if physical > 0, var node = nodes[url] {
+            node.size = physical
+            node.logicalSize = logical == 0 ? physical : logical
+            node.usesPhysicalSize = true
+            nodes[url] = node
+            publishTree()
+        }
+        if let cache = sizeCache, let draft = cacheDraft {
+            var stored = draft
+            stored.kind = .folder
+            if let row = CachedFolder.fromDraft(stored) {
+                try? cache.upsert(row)
+            }
+        }
+    }
+
     /// Adds or removes `node` from the Trash selection. Does not nest.
     /// Clicking an already-selected item drops only that item.
     func toggleSelection(of node: FileNode) {
@@ -464,7 +622,15 @@ final class AppState {
     /// Opens the preview sheet for every trashable node in `nodes`.
     /// Protected paths stay out of the list — the denylist still blocks them.
     func beginTrash(of nodes: [FileNode]) {
-        let whereFrom = viewMode == .list ? "Selected in the list" : "Selected on the storage map"
+        let whereFrom: String
+        switch job {
+        case .applications:
+            whereFrom = "Selected in Applications"
+        case .storage:
+            whereFrom = viewMode == .list ? "Selected in the list" : "Selected on the storage map"
+        default:
+            whereFrom = "Selected"
+        }
         let items = nodes.filter { canTrash($0) }.map { node in
             TrashItem(url: node.url, name: node.name, size: node.size, why: whereFrom)
         }
@@ -700,7 +866,8 @@ final class AppState {
     private func revealImmediateChildren(
         of url: URL,
         prefetchNextLevel: Bool,
-        force: Bool = false
+        force: Bool = false,
+        childLimit: Int? = DirectoryWalk.immediateChildLimit
     ) {
         if url == HestiaURLs.volumes { return }
         if !force, listedFolders.contains(url) {
@@ -713,8 +880,9 @@ final class AppState {
         publishTree()
         let generation = scanGeneration
         let shouldPrefetch = prefetchNextLevel
+        let limit = childLimit
         Task.detached(priority: .userInitiated) { [weak self] in
-            let listing = DirectoryWalk.listImmediate(url: url)
+            let listing = DirectoryWalk.listImmediate(url: url, childLimit: limit)
             if let self, let cache = await self.sizeCache {
                 let kind = await self.nodes[url]?.kind
                 if kind == .folder {
@@ -732,7 +900,8 @@ final class AppState {
         var nodes: [NodeDraft] = []
         for draft in listing.nodes {
             var next = draft
-            if next.kind != .file, let row = try? cache.folder(at: next.url) {
+            let isApp = ApplicationCatalog.isApplicationBundle(next.url)
+            if next.kind != .file || isApp, let row = try? cache.folder(at: next.url) {
                 next.size = row.size
                 next.logicalSize = row.logicalSize
                 next.usesPhysical = true
@@ -769,6 +938,9 @@ final class AppState {
         publishTree()
         if prefetchNextLevel {
             prefetchChildFolders(of: parent)
+        }
+        if job == .applications, ApplicationCatalog.shouldListEveryChild(of: parent) {
+            ensureAppBundleSizes()
         }
     }
 
@@ -810,7 +982,12 @@ final class AppState {
             if listedFolders.contains(folder.url) || listingFolders.contains(folder.url) {
                 continue
             }
-            revealImmediateChildren(of: folder.url, prefetchNextLevel: false)
+            let uncap = ApplicationCatalog.shouldListEveryChild(of: folder.url)
+            revealImmediateChildren(
+                of: folder.url,
+                prefetchNextLevel: false,
+                childLimit: uncap ? nil : DirectoryWalk.immediateChildLimit
+            )
         }
     }
 

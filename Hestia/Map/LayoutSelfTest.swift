@@ -45,6 +45,11 @@ enum LayoutSelfTest {
         failed += check("list expand does not enter", listExpandStays())
         failed += check("list children are size descending", listIsSizeDescending())
         failed += check("eight tiny siblings stay labeled", manyTinySiblings())
+        failed += check("Applications job is built", JobSection.applications.isBuilt)
+        failed += check("Leftovers stays a placeholder", !JobSection.leftovers.isBuilt)
+        failed += check("Applications catalog uses the scan tree", applicationsCatalogUsesTree())
+        failed += check("opening Applications clears select mode", openApplicationsLeavesSelectMode())
+        failed += check("Applications trash copy names the job", applicationsTrashWhy())
         return failed == 0
     }
 
@@ -390,5 +395,64 @@ enum LayoutSelfTest {
         dump(view, name: "map-huge-plus-tinies.png")
         guard view.tiles.count == 9 else { return false }
         return fits(view.tiles, in: view.bounds, nestedMin: false)
+    }
+
+    @MainActor
+    private static func applicationsCatalogUsesTree() -> Bool {
+        let state = AppState()
+        state.installTestTree(appsFixture())
+        return state.installedApps.map(\.name) == ["Pages", "Safari", "Hestia"]
+    }
+
+    @MainActor
+    private static func openApplicationsLeavesSelectMode() -> Bool {
+        let state = AppState()
+        state.installTestTree(appsFixture())
+        let pagesURL = URL(fileURLWithPath: "/Applications/Pages.app")
+        guard let pages = state.node(at: pagesURL) else { return false }
+        state.beginSelecting()
+        state.toggleSelection(of: pages)
+        state.openJob(.applications)
+        return state.job == .applications && !state.isSelecting && state.selectedURLs.isEmpty
+    }
+
+    @MainActor
+    private static func applicationsTrashWhy() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-app-why-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let app = dir.appendingPathComponent("Sketch.app")
+        do {
+            try fm.createDirectory(at: app, withIntermediateDirectories: true)
+        } catch {
+            return false
+        }
+        let node = file("Sketch.app", app.path, 12_000_000, .file)
+        let state = AppState()
+        state.installTestTree(file("Macintosh HD", "/", 12_000_000, .volume, [node]))
+        state.openJob(.applications)
+        guard let live = state.node(at: app) else { return false }
+        state.beginTrash(of: live)
+        let why = state.trashPreview.first?.why
+        state.cancelTrash()
+        return why == "Selected in Applications"
+    }
+
+    private static func appsFixture() -> FileNode {
+        let pages = file("Pages.app", "/Applications/Pages.app", 2_000_000_000, .file)
+        let hestia = file("Hestia.app", "/Applications/Hestia.app", 40_000_000, .file)
+        let applications = file(
+            "Applications",
+            "/Applications",
+            2_040_000_000,
+            .folder,
+            [pages, hestia]
+        )
+        let safari = file("Safari.app", "/System/Applications/Safari.app", 180_000_000, .file)
+        let systemApps = file("Applications", "/System/Applications", 180_000_000, .folder, [safari])
+        let system = file("System", "/System", 22_000_000_000, .folder, [systemApps])
+        return file("Macintosh HD", "/", 412_000_000_000, .volume, [applications, system])
     }
 }

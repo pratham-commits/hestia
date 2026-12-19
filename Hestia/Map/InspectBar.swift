@@ -2,12 +2,15 @@
 // Swift note: this view only *asks* AppState to open the preview. It never
 // calls FileManager.
 
+internal import AppKit
 internal import SwiftUI
 
 /// Selected tile or row: name, size, path, and Trash when allowed.
 struct InspectBar: View {
     @Environment(AppState.self) private var state
     var dark: Bool
+    /// Show in Finder, used by the Applications job.
+    var showsReveal = false
 
     var body: some View {
         let nodes = inspectNodes
@@ -23,6 +26,14 @@ struct InspectBar: View {
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }
                 Spacer()
+                if showsReveal, nodes.count == 1 {
+                    Button("Show in Finder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([nodes[0].url])
+                    }
+                    .buttonStyle(.plain)
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.ember(dark: dark))
+                }
                 if nodes.contains(where: { state.canTrash($0) }) {
                     Button(trashTitle(nodes)) {
                         state.beginTrash(of: nodes)

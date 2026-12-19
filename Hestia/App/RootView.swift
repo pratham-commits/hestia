@@ -50,6 +50,19 @@ struct RootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .navigationTitle(windowTitle)
+        .sheet(isPresented: trashSheetPresented) {
+            TrashPreviewSheet()
+                .environment(state)
+        }
+    }
+
+    private var trashSheetPresented: Binding<Bool> {
+        Binding(
+            get: { !state.trashPreview.isEmpty },
+            set: { open in
+                if !open { state.cancelTrash() }
+            }
+        )
     }
 
     /// Title bar label: folder name on the map, job name on placeholders.
@@ -60,12 +73,14 @@ struct RootView: View {
         return state.currentNode?.name ?? "Storage"
     }
 
-    /// Storage map, or a placeholder for jobs that are not built yet.
+    /// Storage map, Applications, or a placeholder for jobs that are not built yet.
     @ViewBuilder
     private var jobPane: some View {
         switch state.job {
         case .storage:
             StorageMapPane()
+        case .applications:
+            ApplicationsPane()
         default:
             JobPlaceholderView(job: state.job)
         }

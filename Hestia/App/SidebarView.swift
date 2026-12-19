@@ -1,10 +1,10 @@
-// Left job list. Storage map is the only live job in milestone 1.
+// Left job list. Storage map and Applications are live; the rest are placeholders.
 // Swift note: pin the footer with `safeAreaInset` instead of `Spacer()`.
 // A spacer here plus an unbounded detail column pushes both panes off-screen.
 
 internal import SwiftUI
 
-/// Left job list. Storage map is the only live job in milestone 1.
+/// Left job list. Storage map and Applications are live; the rest are placeholders.
 struct SidebarView: View {
     @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var scheme
@@ -54,7 +54,7 @@ struct SidebarView: View {
     private func jobRow(_ job: JobSection, dark: Bool) -> some View {
         let on = state.job == job
         return Button {
-            state.job = job
+            state.openJob(job)
         } label: {
             HStack(spacing: 9) {
                 ShrineImage(
