@@ -78,6 +78,9 @@ enum DeletionTests {
         failed += check("missing brew tool", brewMissingTool())
         failed += check("live trash of two lab files", liveTrashTwoLabFiles())
         failed += check("live trash refuses a protected path in a mixed lab list", liveMixedLabStops())
+        failed += check("docker volumes needs extra acknowledgement", dockerVolumesNeedsExtra())
+        failed += check("brew zap needs extra acknowledgement", brewZapNeedsExtra())
+        failed += check("plain docker prune has no extra acknowledgement", dockerPruneNoExtra())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -441,5 +444,23 @@ enum DeletionTests {
             try? fm.removeItem(at: dir)
             return false
         }
+    }
+
+    static func dockerVolumesNeedsExtra() -> Bool {
+        let command = ExternalCommand.dockerPrune(volumes: true)
+        return command.needsExtraAcknowledgement
+            && command.extraAcknowledgement.localizedCaseInsensitiveContains("named volumes")
+    }
+
+    static func brewZapNeedsExtra() -> Bool {
+        let command = ExternalCommand.brewUninstall(name: "wget", zap: true)
+        return command.needsExtraAcknowledgement
+            && command.extraAcknowledgement.localizedCaseInsensitiveContains("permanently")
+            && ExternalCommand.brewUninstall(name: "wget", zap: false).needsExtraAcknowledgement
+                == false
+    }
+
+    static func dockerPruneNoExtra() -> Bool {
+        !ExternalCommand.dockerPrune(volumes: false).needsExtraAcknowledgement
     }
 }

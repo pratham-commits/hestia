@@ -153,6 +153,10 @@ final class AppState {
     var commandError: String?
     /// True after the first confirm, before Run.
     var commandAwaitingSecondConfirm = false
+    /// Extra checkbox for Homebrew `--zap` and Docker `--volumes`.
+    var commandAcknowledgedExtra = false
+    /// User opened System Settings from the first-run Full Disk Access screen.
+    var openedFDASettings = false
     @ObservationIgnored private var largeFilesTask: Task<Void, Never>?
     @ObservationIgnored private var developerJunkTask: Task<Void, Never>?
     @ObservationIgnored private var homebrewTask: Task<Void, Never>?
@@ -175,7 +179,10 @@ final class AppState {
 
     /// Whether the first-run permission screen should fill the window.
     var isShowingFullDiskAccessGate: Bool {
-        !hasFullDiskAccess && !dismissedFDAGate
+        FullDiskAccess.shouldShowFirstRunGate(
+            granted: hasFullDiskAccess,
+            setupFinished: dismissedFDAGate
+        )
     }
 
     /// Whether totals must not be presented as a finished map.
@@ -273,6 +280,9 @@ final class AppState {
         guard FullDiskAccess.isGranted() else { return }
         hasFullDiskAccess = true
         rememberFullDiskAccessSetup()
+        if scanPhase == .idle {
+            startScan()
+        }
     }
 
     /// Dismisses the gate and walks what the process can already read.
@@ -281,12 +291,9 @@ final class AppState {
         startScan(force: true)
     }
 
-    /// Leaves the first-run screen after the user opens System Settings.
+    /// Keeps the first-run screen up. Opening Settings is not a grant.
     func noteOpenedSystemSettings() {
-        rememberFullDiskAccessSetup()
-        if scanPhase == .idle {
-            startScan()
-        }
+        openedFDASettings = true
     }
 
     /// Persists that the Full Disk Access screen should not return.
@@ -807,6 +814,7 @@ final class AppState {
         commandError = nil
         commandBusy = false
         commandAwaitingSecondConfirm = false
+        commandAcknowledgedExtra = false
         commandPreview = command
     }
 
@@ -816,11 +824,13 @@ final class AppState {
         commandBusy = false
         commandError = nil
         commandAwaitingSecondConfirm = false
+        commandAcknowledgedExtra = false
     }
 
     /// First confirm: show the second warning. Does not run the command.
     func requestCommandRun() {
-        guard commandPreview != nil, !commandBusy else { return }
+        guard let command = commandPreview, !commandBusy else { return }
+        if command.needsExtraAcknowledgement, !commandAcknowledgedExtra { return }
         commandAwaitingSecondConfirm = true
         commandError = nil
     }
@@ -828,6 +838,7 @@ final class AppState {
     /// Second confirm: run the allowed command through DeletionService.
     func confirmCommandRun() {
         guard let command = commandPreview, !commandBusy else { return }
+        guard commandAwaitingSecondConfirm else { return }
         commandBusy = true
         commandError = nil
         Task { @MainActor in
@@ -838,6 +849,7 @@ final class AppState {
                 commandPreview = nil
                 commandBusy = false
                 commandAwaitingSecondConfirm = false
+                commandAcknowledgedExtra = false
             } catch let refusal as ExternalRefusal {
                 commandBusy = false
                 commandError = commandMessage(refusal)
@@ -962,7 +974,7 @@ final class AppState {
             return viewMode == .list ? "Selected in the list" : "Selected on the storage map"
         case .leftovers:
             return leftoverGroups.flatMap(\.hits).first { $0.url == url }?.whyLine
-                ?? "bundle ID equals this folder or file name · app not installed"
+                ?? "Name equals bundle ID · app not installed"
         case .largeFiles:
             return "100 MB or larger"
         case .developer:

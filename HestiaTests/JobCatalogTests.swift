@@ -25,7 +25,7 @@ enum JobCatalogTests {
         failed += check("ByHost UUID is a known path", leftoverByHost())
         failed += check("team-prefixed container is a known path", leftoverTeamPrefix())
         failed += check("LaunchAgent Label is a leftover", leftoverLaunchAgent())
-        failed += check("leftover why-line names the rule", leftoverWhy())
+        failed += check("leftover why-line names the bundle ID", leftoverWhy())
         failed += check("lab leftover folder is a search root", leftoverLabRoot())
         failed += check("large files keep 100 MB and drop smaller", largeFilesFloor())
         failed += check("large files skip Documents", largeFilesSkipDocuments())
@@ -50,6 +50,17 @@ enum JobCatalogTests {
         failed += check("leftover rejects file.png", leftoverRejectsPNG())
         failed += check("leftover ByHost without UUID is not a hit", leftoverByHostNeedsUUID())
         failed += check("leftover installed suffix is not a leftover", leftoverInstalledSuffix())
+        failed += check("leftover ByHost why-line names the ID", leftoverWhyByHost())
+        failed += check("leftover team-prefix why-line names the ID", leftoverWhyTeam())
+        failed += check("leftover LaunchAgent Label why-line names the ID", leftoverWhyLaunchAgent())
+        failed += check("com.foo.json is not a bundle ID", leftoverRejectsJSON())
+        failed += check("foo.helper is not a two-part bundle ID", leftoverRejectsTwoPartHelper())
+        failed += check("hidden leftover names are skipped", leftoverSkipsHidden())
+        failed += check("homebrew service labels are not leftovers", leftoverSkipsHomebrew())
+        failed += check("installed vendor helper is not a leftover", leftoverSkipsInstalledCompanion())
+        failed += check("gone helper is still a leftover", leftoverAllowsGoneHelper())
+        failed += check("leftover matching finds a ByHost why-line", leftoverMatchingWhy())
+        failed += check("hyphen-edged bundle parts are rejected", leftoverRejectsHyphenEdge())
         failed += check("large files include the 100 MB floor", largeFilesExactFloor())
         failed += check("large files drop just under the floor", largeFilesJustUnderFloor())
         failed += check("large files skip Library", largeFilesSkipLibrary())
@@ -275,7 +286,7 @@ enum JobCatalogTests {
             home: home
         )
         return groups.first?.hits.first?.bundleID == "com.gone.app"
-            && groups.first?.hits.first?.rule == .knownPath
+            && groups.first?.hits.first?.rule == .byHostFile
     }
 
     static func leftoverTeamPrefix() -> Bool {
@@ -292,7 +303,7 @@ enum JobCatalogTests {
             home: home
         )
         return groups.first?.hits.first?.bundleID == "com.gone.app"
-            && groups.first?.hits.first?.rule == .knownPath
+            && groups.first?.hits.first?.rule == .teamPrefixedContainer
     }
 
     static func leftoverLaunchAgent() -> Bool {
@@ -310,7 +321,7 @@ enum JobCatalogTests {
             home: home
         )
         return groups.first?.hits.first?.bundleID == "com.gone.app"
-            && groups.first?.hits.first?.rule == .knownPath
+            && groups.first?.hits.first?.rule == .launchAgentLabel
     }
 
     static func leftoverLabRoot() -> Bool {
@@ -330,7 +341,7 @@ enum JobCatalogTests {
             home: home
         )
         return groups.first?.hits.first?.whyLine
-            == "bundle ID equals this folder or file name · app not installed"
+            == "Name equals bundle ID com.gone.app · app not installed"
     }
 
     static func largeFilesFloor() -> Bool {
@@ -613,6 +624,133 @@ enum JobCatalogTests {
             home: home
         )
         return groups.isEmpty
+    }
+
+    static func leftoverWhyByHost() -> Bool {
+        let byHost = library("Preferences").appendingPathComponent("ByHost", isDirectory: true)
+        let node = leaf(
+            "com.gone.app.A1B2C3D4-E5F6-7890-ABCD-EF1234567890.plist",
+            byHost.appendingPathComponent("com.gone.app.A1B2C3D4-E5F6-7890-ABCD-EF1234567890.plist"),
+            40,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(byHost, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.hits.first?.whyLine
+            == "ByHost file for com.gone.app · app not installed"
+    }
+
+    static func leftoverWhyTeam() -> Bool {
+        let containers = library("Group Containers")
+        let node = leaf(
+            "ABCD1234XY.com.gone.app",
+            containers.appendingPathComponent("ABCD1234XY.com.gone.app"),
+            2_000,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(containers, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.hits.first?.whyLine
+            == "Team-prefixed container for com.gone.app · app not installed"
+    }
+
+    static func leftoverWhyLaunchAgent() -> Bool {
+        let agents = library("LaunchAgents")
+        let node = leaf(
+            "helper.plist",
+            agents.appendingPathComponent("helper.plist"),
+            80,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(agents, [node]),
+            installedIDs: [],
+            launchLabel: { _ in "com.gone.app" },
+            home: home
+        )
+        return groups.first?.hits.first?.whyLine
+            == "LaunchAgent Label is com.gone.app · app not installed"
+    }
+
+    static func leftoverRejectsJSON() -> Bool {
+        !LeftoverCatalog.looksLikeBundleID("com.foo.json")
+            && leftoverSupportHit("com.foo.json") == nil
+    }
+
+    static func leftoverRejectsTwoPartHelper() -> Bool {
+        !LeftoverCatalog.looksLikeBundleID("foo.helper")
+    }
+
+    static func leftoverSkipsHidden() -> Bool {
+        leftoverSupportHit(".com.gone.app") == nil
+    }
+
+    static func leftoverSkipsHomebrew() -> Bool {
+        let agents = library("LaunchAgents")
+        let node = leaf(
+            "homebrew.mxcl.nginx.plist",
+            agents.appendingPathComponent("homebrew.mxcl.nginx.plist"),
+            80,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(agents, [node]),
+            installedIDs: [],
+            launchLabel: { _ in "homebrew.mxcl.nginx" },
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverSkipsInstalledCompanion() -> Bool {
+        leftoverSupportHit("com.docker.helper", installed: ["com.docker.docker"]) == nil
+    }
+
+    static func leftoverAllowsGoneHelper() -> Bool {
+        leftoverSupportHit("com.gone.helper")?.bundleID == "com.gone.helper"
+    }
+
+    static func leftoverMatchingWhy() -> Bool {
+        let byHost = library("Preferences").appendingPathComponent("ByHost", isDirectory: true)
+        let node = leaf(
+            "com.gone.app.A1B2C3D4-E5F6-7890-ABCD-EF1234567890.plist",
+            byHost.appendingPathComponent("com.gone.app.A1B2C3D4-E5F6-7890-ABCD-EF1234567890.plist"),
+            40,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(byHost, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return LeftoverCatalog.matching(groups, query: "ByHost").map(\.bundleID) == ["com.gone.app"]
+    }
+
+    static func leftoverRejectsHyphenEdge() -> Bool {
+        !LeftoverCatalog.looksLikeBundleID("-com.foo.bar")
+            && !LeftoverCatalog.looksLikeBundleID("com.foo-.bar")
+    }
+
+    static func leftoverSupportHit(
+        _ name: String,
+        installed: Set<String> = []
+    ) -> LeftoverHit? {
+        let support = library("Application Support")
+        let node = leaf(name, support.appendingPathComponent(name), 1_000, .folder)
+        return LeftoverCatalog.match(
+            node: node,
+            kind: .applicationSupport,
+            installedIDs: installed,
+            size: 1_000,
+            launchLabel: { _ in nil },
+            home: home
+        )
     }
 
     static func largeFilesExactFloor() -> Bool {

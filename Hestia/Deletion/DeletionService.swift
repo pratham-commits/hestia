@@ -202,6 +202,28 @@ enum ExternalCommand: Hashable, Sendable {
         "Run \(display)"
     }
 
+    /// Homebrew `--zap` and Docker `--volumes` need a checkbox before step one.
+    var needsExtraAcknowledgement: Bool {
+        switch self {
+        case .brewUninstall(_, true), .dockerPrune(true):
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Checkbox copy for the extra acknowledgement.
+    var extraAcknowledgement: String {
+        switch self {
+        case .dockerPrune(true):
+            return "I understand named volumes and databases will be permanently deleted"
+        case .brewUninstall(_, true):
+            return "I understand Homebrew will permanently delete this formula and its cached files"
+        default:
+            return ""
+        }
+    }
+
     /// Rejects names that could be extra flags or shell.
     func validate() throws {
         switch self {

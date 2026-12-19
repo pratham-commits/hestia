@@ -59,7 +59,7 @@ struct LeftoversPane: View {
             }
             .padding(.bottom, 8)
 
-            Text("These paths matched a known prefix or an exact bundle ID, and that ID is not in the current installed-app list. Nothing here is a substring guess.")
+            Text("These paths matched an exact reverse-DNS bundle ID or a known path (ByHost, team prefix, LaunchAgent Label), and that ID is not in the current installed-app list. Nothing here is a substring or display-name guess.")
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .padding(.bottom, 10)

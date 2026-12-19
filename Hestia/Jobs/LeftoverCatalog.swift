@@ -8,8 +8,12 @@ internal import Foundation
 enum LeftoverRule: String, Sendable, Hashable {
     /// The file or folder name is the bundle ID (plus `.plist` / `.log` / `.savedState`).
     case bundleIDEqualsName
-    /// The path sits on a known prefix for that bundle ID (ByHost, Label).
-    case knownPath
+    /// `Preferences/ByHost/<bundleID>.<UUID>.plist`.
+    case byHostFile
+    /// `TEAMID.<bundleID>` container name.
+    case teamPrefixedContainer
+    /// LaunchAgent or LaunchDaemon `Label` is the bundle ID, and the file name is not.
+    case launchAgentLabel
 }
 
 /// One path that matched a gone app's bundle ID.
@@ -25,13 +29,17 @@ struct LeftoverHit: Identifiable, Hashable, Sendable {
     /// Which strict rule fired.
     var rule: LeftoverRule
 
-    /// Preview line: the rule, and that the app is not installed.
+    /// Preview line: which rule fired, the matched ID, and that the app is gone.
     var whyLine: String {
         switch rule {
         case .bundleIDEqualsName:
-            return "bundle ID equals this folder or file name · app not installed"
-        case .knownPath:
-            return "known path for this bundle ID · app not installed"
+            return "Name equals bundle ID \(bundleID) · app not installed"
+        case .byHostFile:
+            return "ByHost file for \(bundleID) · app not installed"
+        case .teamPrefixedContainer:
+            return "Team-prefixed container for \(bundleID) · app not installed"
+        case .launchAgentLabel:
+            return "LaunchAgent Label is \(bundleID) · app not installed"
         }
     }
 }
@@ -208,6 +216,7 @@ enum LeftoverCatalog {
         if node.isRollup { return nil }
         if ProtectedPaths.isProtected(node.url, home: home) { return nil }
         let name = node.name
+        if name.hasPrefix(".") { return nil }
         switch kind {
         case .preferences:
             return hit(
@@ -242,7 +251,7 @@ enum LeftoverCatalog {
             if let label = launchLabel(node.url),
                let id = acceptedID(label, installedIDs: installedIDs) {
                 let fromName = strippedName(name, suffixes: [".plist"])
-                let rule: LeftoverRule = fromName == id ? .bundleIDEqualsName : .knownPath
+                let rule: LeftoverRule = fromName == id ? .bundleIDEqualsName : .launchAgentLabel
                 return LeftoverHit(url: node.url, size: size, bundleID: id, rule: rule)
             }
             return hit(
@@ -275,7 +284,12 @@ enum LeftoverCatalog {
         case .containers, .groupContainers, .caches, .applicationScripts, .httpStorages, .webKit:
             if let team = teamPrefixedID(name) {
                 guard let id = acceptedID(team, installedIDs: installedIDs) else { return nil }
-                return LeftoverHit(url: node.url, size: size, bundleID: id, rule: .knownPath)
+                return LeftoverHit(
+                    url: node.url,
+                    size: size,
+                    bundleID: id,
+                    rule: .teamPrefixedContainer
+                )
             }
             return hit(
                 fromFileName: name,
@@ -304,19 +318,21 @@ enum LeftoverCatalog {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Whether `name` is a reverse-DNS bundle ID, not a file extension pair.
+    /// Whether `name` is a reverse-DNS bundle ID, not a file or display name.
     static func looksLikeBundleID(_ name: String) -> Bool {
         let parts = name.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         if parts.contains(where: \.isEmpty) { return false }
-        guard parts.count >= 2 else { return false }
+        guard parts.count >= 2, parts.count <= 12 else { return false }
         if parts.allSatisfy({ $0.allSatisfy(\.isNumber) }) { return false }
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-"))
         for part in parts {
-            if part.unicodeScalars.contains(where: { !allowed.contains($0) }) { return false }
+            if !isValidBundlePart(part) { return false }
         }
-        if parts.count == 2, Self.fileExtensions.contains(parts[1].lowercased()) {
-            return false
+        let last = parts[parts.count - 1].lowercased()
+        if parts.count == 2 {
+            if fileExtensions.contains(last) { return false }
+            return twoPartTLDs.contains(last)
         }
+        if trailingFileExtensions.contains(last) { return false }
         return true
     }
 
@@ -358,7 +374,7 @@ enum LeftoverCatalog {
         guard isUUID(uuid) else { return nil }
         let id = parts.dropLast().joined(separator: ".")
         guard let accepted = acceptedID(id, installedIDs: installedIDs) else { return nil }
-        return LeftoverHit(url: url, size: size, bundleID: accepted, rule: .knownPath)
+        return LeftoverHit(url: url, size: size, bundleID: accepted, rule: .byHostFile)
     }
 
     /// `TEAMID.com.foo.bar` Group Container names.
@@ -377,8 +393,14 @@ enum LeftoverCatalog {
         let id = strippingGroupPrefix(raw)
         guard looksLikeBundleID(id) else { return nil }
         if isAppleBundleID(id) || isAppleBundleID(raw) { return nil }
+        if isHomebrewServiceID(id) { return nil }
         if belongsToInstalledApp(id, installedIDs: installedIDs) { return nil }
         return id
+    }
+
+    /// Homebrew service labels (`homebrew.mxcl.nginx`), not leftover apps.
+    private static func isHomebrewServiceID(_ id: String) -> Bool {
+        id.lowercased().hasPrefix("homebrew.")
     }
 
     /// Drops a leading `group.` used by Group Containers.
@@ -390,14 +412,41 @@ enum LeftoverCatalog {
         return raw
     }
 
-    /// True when `id` is an installed app, or a suffix of one (`….shared`).
+    /// True when `id` is an installed app, a suffix of one (`….shared`), or a
+    /// helper/agent of the same vendor as an installed app.
     private static func belongsToInstalledApp(_ id: String, installedIDs: Set<String>) -> Bool {
         if installedIDs.contains(id) { return true }
         for installed in installedIDs {
             if id.hasPrefix(installed + ".") { return true }
             if installed.hasPrefix(id + ".") { return true }
         }
+        return isInstalledCompanion(id, installedIDs: installedIDs)
+    }
+
+    /// `com.docker.helper` while `com.docker.docker` is installed.
+    private static func isInstalledCompanion(_ id: String, installedIDs: Set<String>) -> Bool {
+        let parts = id.split(separator: ".").map(String.init)
+        guard parts.count >= 3 else { return false }
+        let last = parts[parts.count - 1].lowercased()
+        guard installedCompanionSuffixes.contains(last) else { return false }
+        let vendor = parts[0] + "." + parts[1]
+        for installed in installedIDs {
+            let installedParts = installed.split(separator: ".").map(String.init)
+            guard installedParts.count >= 2 else { continue }
+            if installedParts[0] + "." + installedParts[1] == vendor {
+                return true
+            }
+        }
         return false
+    }
+
+    /// One reverse-DNS label: letters, digits, internal hyphens.
+    private static func isValidBundlePart(_ part: String) -> Bool {
+        if part.count > 63 { return false }
+        guard let first = part.first, let last = part.last else { return false }
+        if first == "-" || last == "-" { return false }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-"))
+        return part.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 
     /// Drops the first matching suffix, case-insensitive.
@@ -424,5 +473,40 @@ enum LeftoverCatalog {
         "app", "png", "jpg", "jpeg", "gif", "pdf", "zip", "dmg", "pkg",
         "mov", "mp4", "pages", "numbers", "key", "docx", "xlsx", "pptx",
         "dylib", "so", "bundle", "plugin", "mdimporter",
+        "json", "xml", "txt", "log", "plist", "db", "sqlite", "sqlite3",
+        "html", "htm", "css", "js", "ts", "md", "csv", "yaml", "yml",
+        "wav", "mp3", "icns", "tiff", "tif", "heic", "webp", "mkv",
+        "dat", "bak", "tmp", "lock", "ini", "cfg", "conf", "toml",
+    ]
+
+    /// Last segments that are files even on a three-or-more-part name.
+    ///
+    /// `app`, `bundle`, and `plugin` stay allowed (`com.foo.app`).
+    private static let trailingFileExtensions: Set<String> = [
+        "png", "jpg", "jpeg", "gif", "pdf", "zip", "dmg", "pkg",
+        "mov", "mp4", "pages", "numbers", "key", "docx", "xlsx", "pptx",
+        "json", "xml", "txt", "log", "plist", "db", "sqlite", "sqlite3",
+        "html", "htm", "css", "js", "ts", "md", "csv", "yaml", "yml",
+        "wav", "mp3", "icns", "tiff", "tif", "heic", "webp", "mkv",
+        "dat", "bak", "tmp", "lock", "ini", "cfg", "conf", "toml",
+        "rtf", "tsv", "strings", "crash", "ips", "download", "part",
+        "map", "wasm", "xib", "nib", "storyboard", "car", "network",
+        "binarycookies", "savedstate", "swift", "py", "rb", "sh",
+        "java", "kt", "go", "rs", "fish", "bash", "zsh",
+    ]
+
+    /// Second labels allowed on a two-part ID (`notion.id`). Not `foo.helper`.
+    private static let twoPartTLDs: Set<String> = [
+        "com", "org", "net", "edu", "gov", "mil", "int",
+        "io", "me", "co", "id", "ai", "dev", "so", "to", "cc", "tv",
+        "fm", "gg", "sh", "us", "uk", "de", "in", "is", "la", "ly",
+        "vc", "ws", "info", "xyz", "biz", "pro", "name", "cloud", "tech",
+    ]
+
+    /// Last labels that mean a helper of an installed vendor, not a gone app.
+    private static let installedCompanionSuffixes: Set<String> = [
+        "helper", "agent", "daemon", "launcher", "service", "gpu",
+        "renderer", "plugin", "loginhelper", "updater", "uninstaller",
+        "crashreporter", "webcontent", "xpc", "device", "privilegedhelper",
     ]
 }
