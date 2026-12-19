@@ -66,6 +66,22 @@ enum DeletionTests {
             "blocks Keychains",
             blocks(home.appendingPathComponent("Library/Keychains"), because: "Keychains")
         )
+        failed += check(
+            "blocks Mail",
+            blocks(home.appendingPathComponent("Library/Mail").appendingPathComponent("V10"), because: "Mail")
+        )
+        failed += check(
+            "blocks Messages",
+            blocks(home.appendingPathComponent("Library/Messages").appendingPathComponent("chat.db"), because: "Messages")
+        )
+        failed += check(
+            "blocks Safari",
+            blocks(home.appendingPathComponent("Library/Safari").appendingPathComponent("Bookmarks.plist"), because: "Safari")
+        )
+        failed += check(
+            "blocks TCC database",
+            blocks("/Library/Application Support/com.apple.TCC/TCC.db", because: "System")
+        )
         failed += check("blocks /bin", blocks("/bin/ls", because: "System"))
         failed += check("blocks /sbin", blocks("/sbin/launchd", because: "System"))
         failed += check("blocks /Library/Apple", blocks("/Library/Apple/usr", because: "System"))

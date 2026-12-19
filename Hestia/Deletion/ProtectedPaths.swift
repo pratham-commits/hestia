@@ -78,6 +78,7 @@ enum ProtectedPaths {
         "/sbin",
         "/usr",
         "/Library/Apple",
+        "/Library/Application Support/com.apple.TCC",
         "/private/var/vm",
         "/opt/homebrew",
         "/Volumes/Preboot",
@@ -96,6 +97,9 @@ enum ProtectedPaths {
         "Music",
         "Library/Mobile Documents",
         "Library/Keychains",
+        "Library/Mail",
+        "Library/Messages",
+        "Library/Safari",
     ]
 
     /// Dot-folders under home that hold keys and cluster config.

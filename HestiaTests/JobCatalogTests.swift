@@ -45,6 +45,7 @@ enum JobCatalogTests {
         failed += check("leftover empty query returns all", leftoverEmptyQuery())
         failed += check("leftover skips a rollup", leftoverSkipsRollup())
         failed += check("leftover skips a protected path", leftoverSkipsProtected())
+        failed += check("leftover skips Mail", leftoverSkipsMail())
         failed += check("leftover savedState suffix", leftoverSavedState())
         failed += check("leftover log suffix", leftoverLog())
         failed += check("leftover groups largest first", leftoverGroupsBySize())
@@ -820,6 +821,20 @@ enum JobCatalogTests {
     static func leftoverSkipsProtected() -> Bool {
         let documents = home.appendingPathComponent("Documents", isDirectory: true)
         let node = leaf("com.gone.app", documents.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let hit = LeftoverCatalog.match(
+            node: node,
+            kind: .applicationSupport,
+            installedIDs: [],
+            size: 9_000,
+            launchLabel: { _ in nil },
+            home: home
+        )
+        return hit == nil
+    }
+
+    static func leftoverSkipsMail() -> Bool {
+        let mail = home.appendingPathComponent("Library/Mail", isDirectory: true)
+        let node = leaf("com.gone.app", mail.appendingPathComponent("com.gone.app"), 9_000, .folder)
         let hit = LeftoverCatalog.match(
             node: node,
             kind: .applicationSupport,
