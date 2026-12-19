@@ -80,6 +80,9 @@ enum LayoutSelfTest {
         failed += check("Full Disk Access gate helper", fdaGateDecision())
         failed += check("opening System Settings keeps the Full Disk Access gate", fdaOpenSettingsKeepsGate())
         failed += check("leftover lab file Move to Trash via the sheet", leftoverLabLiveTrash())
+        failed += check("loading banner is not shown on an empty list", loadingBannerNotWhenEmpty())
+        failed += check("loading banner sits above existing rows", loadingBannerWhenRowsExist())
+        failed += check("empty list uses one loading sentence", emptyListLoadingCopyOnce())
         return failed == 0
     }
 
@@ -849,6 +852,40 @@ enum LayoutSelfTest {
             && state.trashPreview.isEmpty
             && state.trashError == nil
             && !fm.fileExists(atPath: fileURL.path)
+    }
+
+    private static func loadingBannerNotWhenEmpty() -> Bool {
+        !JobListStatus.showsLoadingBanner(isListing: true, isEmpty: true)
+            && !JobListStatus.showsLoadingBanner(isListing: false, isEmpty: true)
+            && !JobListStatus.showsLoadingBanner(isListing: false, isEmpty: false)
+    }
+
+    private static func loadingBannerWhenRowsExist() -> Bool {
+        JobListStatus.showsLoadingBanner(isListing: true, isEmpty: false)
+    }
+
+    private static func emptyListLoadingCopyOnce() -> Bool {
+        JobListStatus.emptyText(
+            query: "",
+            isListing: true,
+            loading: "Reading leftovers…",
+            noMatch: "No leftovers match.",
+            idle: "idle"
+        ) == "Reading leftovers…"
+            && JobListStatus.emptyText(
+                query: "",
+                isListing: false,
+                loading: "Reading leftovers…",
+                noMatch: "No leftovers match.",
+                idle: "idle"
+            ) == "idle"
+            && JobListStatus.emptyText(
+                query: "gone",
+                isListing: true,
+                loading: "Reading leftovers…",
+                noMatch: "No leftovers match.",
+                idle: "idle"
+            ) == "No leftovers match."
     }
 
     private static func appsFixture() -> FileNode {

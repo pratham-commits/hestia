@@ -101,7 +101,10 @@ struct ApplicationsPane: View {
                     .padding(.bottom, 8)
             }
 
-            if state.isListingApplications, state.installedApps.isEmpty {
+            if JobListStatus.showsLoadingBanner(
+                isListing: state.isListingApplications,
+                isEmpty: apps.isEmpty
+            ) {
                 Text("Reading Applications…")
                     .font(Hearth.ui(12))
                     .foregroundStyle(Hearth.muted(dark: dark))

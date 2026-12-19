@@ -77,7 +77,10 @@ struct DeveloperJunkPane: View {
                 )
                 .padding(.bottom, 10)
 
-            if state.isListingDeveloperJunk {
+            if JobListStatus.showsLoadingBanner(
+                isListing: state.isListingDeveloperJunk,
+                isEmpty: hits.isEmpty
+            ) {
                 Text("Reading developer folders…")
                     .font(Hearth.ui(12))
                     .foregroundStyle(Hearth.muted(dark: dark))
@@ -212,13 +215,13 @@ struct DeveloperJunkPane: View {
     }
 
     private var emptyText: String {
-        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "No developer folders match."
-        }
-        if state.isListingDeveloperJunk {
-            return "Reading developer folders…"
-        }
-        return "No named developer folders found."
+        JobListStatus.emptyText(
+            query: query,
+            isListing: state.isListingDeveloperJunk,
+            loading: "Reading developer folders…",
+            noMatch: "No developer folders match.",
+            idle: "No named developer folders found."
+        )
     }
 
     private func summaryLine(_ hits: [DeveloperJunkHit]) -> String {

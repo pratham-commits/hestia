@@ -71,7 +71,10 @@ struct PluginsPane: View {
                 )
                 .padding(.bottom, 10)
 
-            if state.isListingPlugins, items.isEmpty {
+            if JobListStatus.showsLoadingBanner(
+                isListing: state.isListingPlugins,
+                isEmpty: items.isEmpty
+            ) {
                 Text("Reading plugins…")
                     .font(Hearth.ui(12))
                     .foregroundStyle(Hearth.muted(dark: dark))
@@ -163,14 +166,13 @@ struct PluginsPane: View {
     }
 
     private func emptyCopy(dark: Bool) -> some View {
-        let text: String
-        if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            text = "No plugins match."
-        } else if state.isListingPlugins {
-            text = "Reading plugins…"
-        } else {
-            text = "No user-domain plugins or LaunchAgents we can name by bundle ID."
-        }
+        let text = JobListStatus.emptyText(
+            query: query,
+            isListing: state.isListingPlugins,
+            loading: "Reading plugins…",
+            noMatch: "No plugins match.",
+            idle: "No user-domain plugins or LaunchAgents we can name by bundle ID."
+        )
         return Text(text)
             .font(Hearth.ui(13))
             .foregroundStyle(Hearth.muted(dark: dark))
