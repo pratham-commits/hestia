@@ -314,26 +314,36 @@ final class TreemapNSView: NSView {
         ns.draw(with: drawRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
     }
 
-    /// Name chip next to the pointer so truncated tiles stay readable.
+    /// Name and size chip next to the pointer so truncated tiles stay readable.
     private func drawHoverTip() {
         guard let url = hoverURL, let point = hoverPoint,
               let node = node(for: url, in: tiles) else { return }
         let dark = isDark
         let title = node.name
-        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        let color = NSColor.hearthHex(dark ? 0xE7DCCE : 0x2C261E)
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: font,
-            .foregroundColor: color,
+        let sizeText = node.capacity.map { ByteSize.formatUsed(node.size, of: $0) }
+            ?? ByteSize.format(node.size)
+        let titleFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let sizeFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        let titleColor = NSColor.hearthHex(dark ? 0xE7DCCE : 0x2C261E)
+        let sizeColor = NSColor.hearthHex(dark ? 0xA89B8C : 0x6E6458)
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: titleFont,
+            .foregroundColor: titleColor,
         ]
-        let textSize = (title as NSString).size(withAttributes: attrs)
+        let sizeAttrs: [NSAttributedString.Key: Any] = [
+            .font: sizeFont,
+            .foregroundColor: sizeColor,
+        ]
+        let titleSize = (title as NSString).size(withAttributes: titleAttrs)
+        let sizeLineSize = (sizeText as NSString).size(withAttributes: sizeAttrs)
         let padX: CGFloat = 10
         let padY: CGFloat = 7
+        let gap: CGFloat = 2
         var rect = CGRect(
             x: point.x + 16,
             y: point.y + 18,
-            width: ceil(textSize.width) + padX * 2,
-            height: ceil(textSize.height) + padY * 2
+            width: ceil(max(titleSize.width, sizeLineSize.width)) + padX * 2,
+            height: ceil(titleSize.height + sizeLineSize.height + gap) + padY * 2
         )
         if rect.maxX > bounds.maxX - 4 { rect.origin.x = max(4, bounds.maxX - rect.width - 4) }
         if rect.maxY > bounds.maxY - 4 { rect.origin.y = max(4, point.y - rect.height - 10) }
@@ -355,7 +365,11 @@ final class TreemapNSView: NSView {
         path.stroke()
         (title as NSString).draw(
             at: CGPoint(x: rect.minX + padX, y: rect.minY + padY),
-            withAttributes: attrs
+            withAttributes: titleAttrs
+        )
+        (sizeText as NSString).draw(
+            at: CGPoint(x: rect.minX + padX, y: rect.minY + padY + titleSize.height + gap),
+            withAttributes: sizeAttrs
         )
     }
 
