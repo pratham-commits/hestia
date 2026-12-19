@@ -15,6 +15,7 @@ enum LabIntegrationTests {
         failed += check("developer junk trash leaves keep-me", developerJunkTrashLabOnly())
         failed += check("plugin catalog sees the lab LaunchAgent", pluginLabTree())
         failed += check("plugin trash moves only the lab plist", pluginTrashLabOnly())
+        failed += check("plugin catalog sees lab login item and system extension", pluginLabLoginAndExtension())
         failed += check("large files on a small lab stay empty", largeFilesSmallLab())
         failed += check("scale leftover folders on disk", leftoverScaleOnDisk())
         failed += check("scale named junk folders on disk", developerJunkScaleOnDisk())
@@ -195,6 +196,31 @@ enum LabIntegrationTests {
         }
     }
 
+    static func pluginLabLoginAndExtension() -> Bool {
+        do {
+            let lab = try seededLab()
+            defer { lab.remove() }
+            let items = PluginCatalog.items(
+                childrenOf: lab.childrenOf(),
+                installedIDs: [],
+                home: lab.home,
+                lab: lab.lab
+            )
+            let login = items.first { $0.kind == .loginItem }
+            let ext = items.first { $0.kind == .systemExtension }
+            return login?.identifier == "app.hestia.lablogin"
+                && login?.whyLine == "Login item · app is not installed"
+                && (login?.size ?? 0) > 0
+                && ext?.identifier == "app.hestia.labext"
+                && ext?.whyLine == "System extension · app is not installed"
+                && (ext?.size ?? 0) > 0
+                && items.allSatisfy { lab.isInsideFixture($0.url) }
+        } catch {
+            fputs("pluginLabLoginAndExtension error: \(error)\n", stderr)
+            return false
+        }
+    }
+
     static func largeFilesSmallLab() -> Bool {
         do {
             let lab = try seededLab()
@@ -352,6 +378,32 @@ enum LabIntegrationTests {
         try lab.write(
             agent,
             to: lab.lab.appendingPathComponent("Library/LaunchAgents/app.hestia.labagent.plist")
+        )
+        let bundlePlist: (String) -> String = { id in
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+              <key>CFBundleIdentifier</key>
+              <string>\(id)</string>
+              <key>CFBundleName</key>
+              <string>\(id)</string>
+            </dict>
+            </plist>
+            """
+        }
+        try lab.write(
+            bundlePlist("app.hestia.lablogin"),
+            to: lab.lab.appendingPathComponent(
+                "Library/LoginItems/app.hestia.lablogin.app/Contents/Info.plist"
+            )
+        )
+        try lab.write(
+            bundlePlist("app.hestia.labext"),
+            to: lab.lab.appendingPathComponent(
+                "Library/SystemExtensions/app.hestia.labext.systemextension/Contents/Info.plist"
+            )
         )
         try lab.write("js", to: lab.lab.appendingPathComponent("node_modules/leftpad/index.js"))
         try lab.write("home = /usr/bin\n", to: lab.lab.appendingPathComponent(".venv/pyvenv.cfg"))

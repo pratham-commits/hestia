@@ -1,5 +1,5 @@
-// User-domain plugins, LaunchAgents, services, preference panes.
-// Swift note: v1 lists and Trashes the file. It does not unload system daemons.
+// Plugins, LaunchAgents, login items, and system extensions we can name.
+// Swift note: v1 lists and Trashes the file. It does not unload or disable them.
 
 internal import Foundation
 
@@ -10,6 +10,8 @@ enum PluginKind: String, CaseIterable, Sendable, Hashable {
     case preferencePane
     case service
     case internetPlugin
+    case loginItem
+    case systemExtension
 
     /// List heading.
     var title: String {
@@ -19,6 +21,8 @@ enum PluginKind: String, CaseIterable, Sendable, Hashable {
         case .preferencePane: return "Preference panes"
         case .service: return "Services"
         case .internetPlugin: return "Internet Plug-Ins"
+        case .loginItem: return "Login items"
+        case .systemExtension: return "System extensions"
         }
     }
 }
@@ -49,21 +53,27 @@ struct PluginItem: Identifiable, Hashable, Sendable {
             return "Label equals bundle ID · \(installed)"
         case .quickLook, .preferencePane, .service, .internetPlugin:
             return "bundle ID equals this folder or file name · \(installed)"
+        case .loginItem:
+            return "Login item · \(installed)"
+        case .systemExtension:
+            return "System extension · \(installed)"
         }
     }
 }
 
 /// Collects user-domain plugins we can name. Skips Apple IDs.
 enum PluginCatalog {
-    /// User-domain folders this job reads. `/Library/LaunchDaemons` stays out
-    /// so v1 never offers to unload a system daemon. The trash lab copy is
-    /// for live tests that must not touch the real `~/Library`.
+    /// Folders this job reads. `/Library/LaunchDaemons` stays out so v1 never
+    /// offers to unload a system daemon. Login items and system extensions are
+    /// listed; they are not unloaded. The trash lab copy is for live tests
+    /// that must not touch the real `~/Library`.
     static func searchRoots(
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         lab: URL = HestiaURLs.trashLab
     ) -> [(url: URL, kind: PluginKind)] {
         let library = home.appendingPathComponent("Library", isDirectory: true)
         let labLibrary = lab.appendingPathComponent("Library", isDirectory: true)
+        let systemLibrary = URL(fileURLWithPath: "/Library", isDirectory: true)
         func folder(_ root: URL, _ name: String, _ kind: PluginKind) -> (URL, PluginKind) {
             (root.appendingPathComponent(name, isDirectory: true), kind)
         }
@@ -74,6 +84,12 @@ enum PluginCatalog {
             folder(library, "PreferencePanes", .preferencePane),
             folder(library, "Services", .service),
             folder(library, "Internet Plug-Ins", .internetPlugin),
+            folder(library, "LoginItems", .loginItem),
+            folder(systemLibrary, "LoginItems", .loginItem),
+            folder(labLibrary, "LoginItems", .loginItem),
+            folder(library, "SystemExtensions", .systemExtension),
+            folder(systemLibrary, "SystemExtensions", .systemExtension),
+            folder(labLibrary, "SystemExtensions", .systemExtension),
         ]
     }
 
@@ -108,7 +124,7 @@ enum PluginCatalog {
                     node: child,
                     kind: root.kind,
                     installedIDs: installedIDs,
-                    size: sizeOf(child.url) > 0 ? sizeOf(child.url) : child.size,
+                    size: measuredSize(of: child, sizeOf: sizeOf),
                     launchLabel: launchLabel,
                     bundleIDAt: bundleIDAt
                 ) {
@@ -143,6 +159,50 @@ enum PluginCatalog {
             if rows.isEmpty { return nil }
             return (kind, rows)
         }
+    }
+
+    /// Scan-tree size, or a walk of the bundle when that size is still zero.
+    private static func measuredSize(of node: FileNode, sizeOf: (URL) -> Int64) -> Int64 {
+        let listed = sizeOf(node.url) > 0 ? sizeOf(node.url) : node.size
+        if listed > 0 { return listed }
+        return bundleTreeSize(at: node.url)
+    }
+
+    /// Allocated size of `url`, including contents of `.app` / `.systemextension`.
+    private static func bundleTreeSize(at url: URL) -> Int64 {
+        let keys: Set<URLResourceKey> = [
+            .isDirectoryKey,
+            .isSymbolicLinkKey,
+            .totalFileAllocatedSizeKey,
+            .fileAllocatedSizeKey,
+            .fileSizeKey,
+        ]
+        guard let values = try? url.resourceValues(forKeys: keys) else { return 0 }
+        if values.isSymbolicLink == true { return 0 }
+        var total = Int64(values.totalFileAllocatedSize ?? values.fileAllocatedSize ?? values.fileSize ?? 0)
+        guard values.isDirectory == true else { return total }
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: url,
+            includingPropertiesForKeys: Array(keys),
+            options: []
+        ) else {
+            return total
+        }
+        while let child = enumerator.nextObject() as? URL {
+            guard let childValues = try? child.resourceValues(forKeys: keys) else { continue }
+            if childValues.isSymbolicLink == true {
+                enumerator.skipDescendants()
+                continue
+            }
+            total += Int64(
+                childValues.totalFileAllocatedSize
+                    ?? childValues.fileAllocatedSize
+                    ?? childValues.fileSize
+                    ?? 0
+            )
+        }
+        return total
     }
 
     /// `CFBundleIdentifier` from a bundle's Info.plist.
@@ -183,7 +243,7 @@ enum PluginCatalog {
                 guard LeftoverCatalog.looksLikeBundleID(base) else { return nil }
                 identifier = base
             }
-        case .quickLook, .preferencePane, .service, .internetPlugin:
+        case .quickLook, .preferencePane, .service, .internetPlugin, .loginItem, .systemExtension:
             if let id = bundleIDAt(node.url), LeftoverCatalog.looksLikeBundleID(id) {
                 identifier = id
             } else {

@@ -711,7 +711,7 @@ enum LayoutSelfTest {
         jobTrashWhy(
             .plugins,
             urlName: "app.hestia.labagent.plist",
-            expected: "User-domain plugin or service"
+            expected: "Plugin, login item, or system extension"
         )
     }
 
