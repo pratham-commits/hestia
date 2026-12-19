@@ -40,6 +40,14 @@ function notionHeaders(token) {
   };
 }
 
+function notionId(raw) {
+  const hex = String(raw || "")
+    .replace(/-/g, "")
+    .toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(hex)) return String(raw || "").trim();
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function titleFrom(message) {
   const line = message.split("\n").find((row) => row.trim()) || "Feedback";
   const text = line.trim();
@@ -85,7 +93,10 @@ async function titleProperty(token, databaseId) {
     `https://api.notion.com/v1/databases/${databaseId}`,
     { headers: notionHeaders(token) },
   );
-  if (!res.ok) throw new Error("database");
+  if (!res.ok) {
+    console.error("notion database", res.status);
+    throw new Error("database");
+  }
   const db = await res.json();
   const entry = Object.entries(db.properties || {}).find(
     ([, prop]) => prop && prop.type === "title",
@@ -95,28 +106,46 @@ async function titleProperty(token, databaseId) {
   return titleKeyCache;
 }
 
-async function writeNotion(token, databaseId, message) {
-  const titleKey = await titleProperty(token, databaseId);
+function pageChildren(message) {
+  return richTextChunks(message).map((content) => ({
+    object: "block",
+    type: "paragraph",
+    paragraph: {
+      rich_text: [{ type: "text", text: { content } }],
+    },
+  }));
+}
+
+async function createPage(token, body) {
   const res = await fetch("https://api.notion.com/v1/pages", {
     method: "POST",
     headers: notionHeaders(token),
-    body: JSON.stringify({
-      parent: { database_id: databaseId },
-      properties: {
-        [titleKey]: {
-          title: [{ type: "text", text: { content: titleFrom(message) } }],
-        },
-      },
-      children: richTextChunks(message).map((content) => ({
-        object: "block",
-        type: "paragraph",
-        paragraph: {
-          rich_text: [{ type: "text", text: { content } }],
-        },
-      })),
-    }),
+    body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error("write");
+  if (!res.ok) {
+    console.error("notion write", res.status);
+    throw new Error("write");
+  }
+}
+
+async function writeNotion(token, rawId, message) {
+  const id = notionId(rawId);
+  const children = pageChildren(message);
+  const title = [{ type: "text", text: { content: titleFrom(message) } }];
+  try {
+    const titleKey = await titleProperty(token, id);
+    await createPage(token, {
+      parent: { database_id: id },
+      properties: { [titleKey]: { title } },
+      children,
+    });
+  } catch {
+    await createPage(token, {
+      parent: { page_id: id },
+      properties: { title: { title } },
+      children,
+    });
+  }
 }
 
 export default async function handler(req, res) {
@@ -149,7 +178,7 @@ export default async function handler(req, res) {
   }
 
   const token = process.env.NOTION_TOKEN;
-  const databaseId = process.env.NOTION_DATABASE_ID;
+  const databaseId = notionId(process.env.NOTION_DATABASE_ID);
   if (!token || !databaseId) {
     send(res, 503, { ok: false });
     return;
@@ -163,4 +192,4 @@ export default async function handler(req, res) {
   }
 }
 
-export { allowedOrigin, parseMessage, titleFrom };
+export { allowedOrigin, notionId, parseMessage, titleFrom };
