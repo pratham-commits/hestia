@@ -178,7 +178,7 @@ struct DeveloperJunkPane: View {
             Text("Docker command")
                 .font(Hearth.ui(12, weight: .medium))
                 .foregroundStyle(Hearth.muted(dark: dark))
-            Text("Docker images, containers, and volumes are not moved to Trash. Hestia can show the prune command. Prune with volumes needs an extra checkbox, then a second confirm.")
+            Text("Docker images, containers, and volumes are not moved to Trash. Hestia lists what a prune would remove so you can uncheck items. Prune with volumes needs an extra checkbox, then a second confirm.")
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.muted(dark: dark))
             HStack(spacing: 12) {
@@ -194,7 +194,7 @@ struct DeveloperJunkPane: View {
                 }
                 .buttonStyle(.plain)
                 .font(Hearth.ui(12, weight: .medium))
-                .foregroundStyle(Hearth.permanent(dark: dark))
+                .foregroundStyle(Hearth.ember(dark: dark))
                 .accessibilityLabel("Show docker prune with volumes")
             }
         }

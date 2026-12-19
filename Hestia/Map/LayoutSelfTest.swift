@@ -77,6 +77,8 @@ enum LayoutSelfTest {
         failed += check("docker volumes extra confirm blocks the first step", commandExtraBlocksFirstConfirm())
         failed += check("zap extra confirm then second confirm still does not run", commandExtraThenSecondConfirm())
         failed += check("Run is a no-op before the second confirm", commandRunRequiresSecondConfirm())
+        failed += check("empty docker prune selection cannot confirm", dockerEmptySelectionBlocksConfirm())
+        failed += check("unchecking a docker prune row drops it from the command", dockerUncheckDropsRemoval())
         failed += check("Full Disk Access gate helper", fdaGateDecision())
         failed += check("opening System Settings keeps the Full Disk Access gate", fdaOpenSettingsKeepsGate())
         failed += check("leftover lab file Move to Trash via the sheet", leftoverLabLiveTrash())
@@ -750,6 +752,7 @@ enum LayoutSelfTest {
         let state = AppState()
         state.installTestTree(fixture())
         state.beginCommand(.dockerPrune(volumes: false))
+        state.replaceCommandReclaimItems(DockerPruneCatalog.sampleItems(volumes: false))
         state.requestCommandRun()
         return state.commandAwaitingSecondConfirm
             && state.commandPreview != nil
@@ -786,10 +789,43 @@ enum LayoutSelfTest {
         let state = AppState()
         state.installTestTree(fixture())
         state.beginCommand(.dockerPrune(volumes: false))
+        state.replaceCommandReclaimItems(DockerPruneCatalog.sampleItems(volumes: false))
         state.confirmCommandRun()
         return state.commandPreview != nil
             && !state.commandBusy
             && !state.commandAwaitingSecondConfirm
+    }
+
+    @MainActor
+    private static func dockerEmptySelectionBlocksConfirm() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.beginCommand(.dockerPrune(volumes: false))
+        state.replaceCommandReclaimItems(DockerPruneCatalog.sampleItems(volumes: false))
+        state.commandIncludedIDs = []
+        state.requestCommandRun()
+        return !state.commandAwaitingSecondConfirm
+            && state.commandPreview != nil
+            && !state.commandBusy
+    }
+
+    @MainActor
+    private static func dockerUncheckDropsRemoval() -> Bool {
+        let keep = DockerPruneCatalog.sampleItems(volumes: false)[0]
+        let drop = DockerReclaimItem(
+            kind: .image,
+            dockerID: "imgdeadbeef",
+            title: "<none>:<none>",
+            detail: "12 kB"
+        )
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.beginCommand(.dockerPrune(volumes: false))
+        state.replaceCommandReclaimItems([keep, drop])
+        state.commandIncludedIDs.remove(drop.id)
+        let commands = DockerPruneCatalog.removalCommands(for: state.includedReclaimItems)
+        return state.includedReclaimItems == [keep]
+            && commands == [.dockerReclaim(kind: .container, identifiers: [keep.dockerID])]
     }
 
     private static func fdaGateDecision() -> Bool {

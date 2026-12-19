@@ -81,6 +81,16 @@ enum DeletionTests {
         failed += check("docker volumes needs extra acknowledgement", dockerVolumesNeedsExtra())
         failed += check("brew zap needs extra acknowledgement", brewZapNeedsExtra())
         failed += check("plain docker prune has no extra acknowledgement", dockerPruneNoExtra())
+        failed += check("docker reclaim container argv", dockerReclaimContainerArgv())
+        failed += check("docker reclaim rejects a flag as an id", dockerReclaimRejectsFlag())
+        failed += check("docker listing never calls prune", dockerListingNeverPrunes())
+        failed += check("docker listing skips volumes unless asked", dockerListingSkipsVolumes())
+        failed += check("docker listing includes volumes when asked", dockerListingIncludesVolumes())
+        failed += check("docker catalog parses stopped containers", dockerParsesContainers())
+        failed += check("docker catalog skips reserved networks", dockerSkipsReservedNetworks())
+        failed += check("docker catalog missing tool", dockerListingMissingTool())
+        failed += check("docker prune run title is selected removals", dockerPruneRunTitle())
+        failed += check("unchecked docker row is omitted from removal", dockerUncheckOmitsRemoval())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -462,5 +472,129 @@ enum DeletionTests {
 
     static func dockerPruneNoExtra() -> Bool {
         !ExternalCommand.dockerPrune(volumes: false).needsExtraAcknowledgement
+    }
+
+    static func dockerReclaimContainerArgv() -> Bool {
+        var ran: [String] = []
+        do {
+            _ = try DeletionService.runExternal(
+                .dockerReclaim(kind: .container, identifiers: ["abc123def456"]),
+                executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+                run: { _, arguments in
+                    ran = arguments
+                    return ""
+                }
+            )
+            return ran == ["rm", "--force", "abc123def456"]
+        } catch {
+            return false
+        }
+    }
+
+    static func dockerReclaimRejectsFlag() -> Bool {
+        do {
+            _ = try DeletionService.runExternal(
+                .dockerReclaim(kind: .image, identifiers: ["--force"]),
+                executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+                run: { _, _ in "" }
+            )
+            return false
+        } catch ExternalRefusal.invalidName {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func dockerListingNeverPrunes() -> Bool {
+        var calls: [[String]] = []
+        let loaded = DockerPruneCatalog.items(
+            volumes: true,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                calls.append(arguments)
+                return ""
+            }
+        )
+        let joined = calls.map { $0.joined(separator: " ") }
+        return loaded.items.contains(where: { $0.kind == .buildCache })
+            && joined.allSatisfy { !$0.contains("prune") }
+            && joined.contains(where: { $0.hasPrefix("ps ") })
+    }
+
+    static func dockerListingSkipsVolumes() -> Bool {
+        var calls: [[String]] = []
+        _ = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                calls.append(arguments)
+                return ""
+            }
+        )
+        return calls.allSatisfy { !$0.contains("volume") }
+    }
+
+    static func dockerListingIncludesVolumes() -> Bool {
+        var calls: [[String]] = []
+        _ = DockerPruneCatalog.items(
+            volumes: true,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                calls.append(arguments)
+                return ""
+            }
+        )
+        return calls.contains(where: { $0.contains("volume") && $0.contains("ls") })
+    }
+
+    static func dockerParsesContainers() -> Bool {
+        let items = DockerPruneCatalog.containers(
+            from: "abc123def456\tlab-exited\talpine\tExited (0) 2 days ago\n"
+        )
+        return items.count == 1
+            && items[0].title == "lab-exited"
+            && items[0].dockerID == "abc123def456"
+            && items[0].kind == .container
+    }
+
+    static func dockerSkipsReservedNetworks() -> Bool {
+        let items = DockerPruneCatalog.networks(from: "abc\tbridge\tbridge\ndef\torphan-net\tbridge\n")
+        return items.count == 1 && items[0].title == "orphan-net"
+    }
+
+    static func dockerListingMissingTool() -> Bool {
+        let loaded = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in nil },
+            run: { _, _ in "" }
+        )
+        return loaded.items.isEmpty && loaded.error == "Docker is not installed."
+    }
+
+    static func dockerPruneRunTitle() -> Bool {
+        ExternalCommand.dockerPrune(volumes: false).runTitle == "Run selected removals"
+            && ExternalCommand.dockerPrune(volumes: true).runTitle == "Run selected removals"
+            && ExternalCommand.dockerPrune(volumes: true).needsExtraAcknowledgement
+    }
+
+    static func dockerUncheckOmitsRemoval() -> Bool {
+        let keep = DockerReclaimItem(
+            kind: .container,
+            dockerID: "abc123def456",
+            title: "lab-exited",
+            detail: "alpine"
+        )
+        let drop = DockerReclaimItem(
+            kind: .volume,
+            dockerID: "pgdata",
+            title: "pgdata",
+            detail: "local volume"
+        )
+        let commands = DockerPruneCatalog.removalCommands(for: [keep])
+        let withVolume = DockerPruneCatalog.removalCommands(for: [keep, drop])
+        return commands == [.dockerReclaim(kind: .container, identifiers: ["abc123def456"])]
+            && withVolume.contains(.dockerReclaim(kind: .volume, identifiers: ["pgdata"]))
+            && DockerPruneCatalog.display(for: []).contains("Nothing selected")
     }
 }

@@ -155,11 +155,19 @@ final class AppState {
     var commandAwaitingSecondConfirm = false
     /// Extra checkbox for Homebrew `--zap` and Docker `--volumes`.
     var commandAcknowledgedExtra = false
+    /// Unused Docker objects listed on a prune sheet.
+    var commandReclaimItems: [DockerReclaimItem] = []
+    /// Checked Docker prune rows.
+    var commandIncludedIDs: Set<String> = []
+    /// True while `docker` is listing unused objects.
+    var isListingCommandReclaim = false
     /// User opened System Settings from the first-run Full Disk Access screen.
     var openedFDASettings = false
     @ObservationIgnored private var largeFilesTask: Task<Void, Never>?
     @ObservationIgnored private var developerJunkTask: Task<Void, Never>?
     @ObservationIgnored private var homebrewTask: Task<Void, Never>?
+    @ObservationIgnored private var commandReclaimTask: Task<Void, Never>?
+    @ObservationIgnored private var commandReclaimGeneration = 0
 
     /// Folders written during the first scan. For the wait screen.
     var scanFolderCount = 0
@@ -804,45 +812,79 @@ final class AppState {
 
     /// Opens the Homebrew / Docker command sheet. Not Trash.
     func beginCommand(_ command: ExternalCommand) {
+        commandReclaimTask?.cancel()
+        commandReclaimGeneration += 1
         commandError = nil
         commandBusy = false
         commandAwaitingSecondConfirm = false
         commandAcknowledgedExtra = false
+        commandReclaimItems = []
+        commandIncludedIDs = []
+        isListingCommandReclaim = false
         commandPreview = command
+        if case .dockerPrune(let volumes) = command {
+            startListingDockerPrune(volumes: volumes)
+        }
     }
 
     /// Closes the command sheet without running anything.
     func cancelCommand() {
+        commandReclaimTask?.cancel()
+        commandReclaimGeneration += 1
         commandPreview = nil
         commandBusy = false
         commandError = nil
         commandAwaitingSecondConfirm = false
         commandAcknowledgedExtra = false
+        commandReclaimItems = []
+        commandIncludedIDs = []
+        isListingCommandReclaim = false
     }
 
     /// First confirm: show the second warning. Does not run the command.
     func requestCommandRun() {
         guard let command = commandPreview, !commandBusy else { return }
         if command.needsExtraAcknowledgement, !commandAcknowledgedExtra { return }
+        if case .dockerPrune = command {
+            if isListingCommandReclaim { return }
+            if includedReclaimItems.isEmpty { return }
+        }
         commandAwaitingSecondConfirm = true
         commandError = nil
+    }
+
+    /// Checked Docker prune rows, in list order.
+    var includedReclaimItems: [DockerReclaimItem] {
+        commandReclaimItems.filter { commandIncludedIDs.contains($0.id) }
     }
 
     /// Second confirm: run the allowed command through DeletionService.
     func confirmCommandRun() {
         guard let command = commandPreview, !commandBusy else { return }
         guard commandAwaitingSecondConfirm else { return }
+        let commands: [ExternalCommand]
+        if case .dockerPrune = command {
+            commands = DockerPruneCatalog.removalCommands(for: includedReclaimItems)
+            if commands.isEmpty { return }
+        } else {
+            commands = [command]
+        }
         commandBusy = true
         commandError = nil
         Task { @MainActor in
             do {
                 _ = try await Task.detached(priority: .userInitiated) {
-                    try DeletionService.runExternal(command)
+                    for item in commands {
+                        _ = try DeletionService.runExternal(item)
+                    }
                 }.value
                 commandPreview = nil
                 commandBusy = false
                 commandAwaitingSecondConfirm = false
                 commandAcknowledgedExtra = false
+                commandReclaimItems = []
+                commandIncludedIDs = []
+                isListingCommandReclaim = false
             } catch let refusal as ExternalRefusal {
                 commandBusy = false
                 commandError = commandMessage(refusal)
@@ -850,6 +892,44 @@ final class AppState {
                 commandBusy = false
                 commandError = error.localizedDescription
             }
+        }
+    }
+
+    /// Read-only `docker` lists for the prune sheet. Does not prune.
+    private func startListingDockerPrune(volumes: Bool) {
+        if ProcessInfo.processInfo.environment["HESTIA_SCREENSHOT_DOCKER_PRUNE"] == "1" {
+            replaceCommandReclaimItems(DockerPruneCatalog.sampleItems(volumes: volumes))
+            return
+        }
+        isListingCommandReclaim = true
+        let generation = commandReclaimGeneration
+        commandReclaimTask = Task.detached { [weak self] in
+            let loaded = DockerPruneCatalog.items(volumes: volumes)
+            if Task.isCancelled { return }
+            await self?.applyDockerPruneList(loaded, generation: generation)
+        }
+    }
+
+    /// Cancels listing and sets prune rows. For tests.
+    func replaceCommandReclaimItems(_ items: [DockerReclaimItem]) {
+        commandReclaimTask?.cancel()
+        commandReclaimGeneration += 1
+        applyDockerPruneList((items, nil), generation: commandReclaimGeneration)
+    }
+
+    /// Publishes unused Docker rows, all checked.
+    private func applyDockerPruneList(
+        _ loaded: (items: [DockerReclaimItem], error: String?),
+        generation: Int
+    ) {
+        if generation != commandReclaimGeneration { return }
+        commandReclaimItems = loaded.items
+        commandIncludedIDs = Set(loaded.items.map(\.id))
+        isListingCommandReclaim = false
+        if commandReclaimItems.isEmpty {
+            commandError = loaded.error ?? "Nothing unused to prune."
+        } else {
+            commandError = nil
         }
     }
 

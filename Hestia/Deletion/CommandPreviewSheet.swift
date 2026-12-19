@@ -17,7 +17,13 @@ struct CommandPreviewSheet: View {
     }
 
     private func sheet(_ command: ExternalCommand, dark: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let dockerPrune = isDockerPrune(command)
+        let listing = dockerPrune && state.isListingCommandReclaim
+        let extraBlocked = command.needsExtraAcknowledgement && !state.commandAcknowledgedExtra
+        let emptySelection = dockerPrune && state.includedReclaimItems.isEmpty
+        let firstBlocked = extraBlocked || listing || emptySelection
+        let commandText = displayedCommand(command)
+        return VStack(alignment: .leading, spacing: 0) {
             Text(state.commandAwaitingSecondConfirm ? "Run the command?" : command.title)
                 .font(Hearth.title(22, display: true))
                 .foregroundStyle(Hearth.text(dark: dark))
@@ -25,21 +31,26 @@ struct CommandPreviewSheet: View {
 
             Text(state.commandAwaitingSecondConfirm ? command.secondWarning : command.warning)
                 .font(Hearth.ui(13))
-                .foregroundStyle(Hearth.permanent(dark: dark))
+                .foregroundStyle(warningColor(command, dark: dark))
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Hearth.permanent(dark: dark).opacity(0.12))
+                .background(warningColor(command, dark: dark).opacity(0.12))
                 .overlay(
                     RoundedRectangle(cornerRadius: 6)
-                        .stroke(Hearth.permanent(dark: dark).opacity(0.45), lineWidth: 1)
+                        .stroke(warningColor(command, dark: dark).opacity(0.45), lineWidth: 1)
                 )
                 .padding(.bottom, 16)
 
-            Text("Command")
+            if dockerPrune {
+                pruneList(dark: dark)
+                    .padding(.bottom, 12)
+            }
+
+            Text(dockerPrune ? "Will run" : "Command")
                 .font(Hearth.ui(11))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .padding(.bottom, 4)
-            Text(command.display)
+            Text(commandText)
                 .font(Hearth.mono(13))
                 .foregroundStyle(Hearth.text(dark: dark))
                 .textSelection(.enabled)
@@ -50,7 +61,7 @@ struct CommandPreviewSheet: View {
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(Hearth.hair(dark: dark), lineWidth: 1)
                 )
-                .accessibilityLabel("Command \(command.display)")
+                .accessibilityLabel("Command \(commandText)")
                 .padding(.bottom, 8)
 
             if command.needsExtraAcknowledgement, !state.commandAwaitingSecondConfirm {
@@ -74,7 +85,7 @@ struct CommandPreviewSheet: View {
 
             HStack {
                 Button("Copy command") {
-                    copy(command.display)
+                    copy(commandText)
                 }
                 .buttonStyle(.plain)
                 .font(Hearth.ui(13))
@@ -98,15 +109,13 @@ struct CommandPreviewSheet: View {
                     .background(
                         state.commandBusy
                             ? Hearth.muted(dark: dark).opacity(0.4)
-                            : Hearth.permanent(dark: dark)
+                            : Hearth.ember(dark: dark)
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .disabled(state.commandBusy)
                     .accessibilityLabel(command.runTitle)
                     .accessibilityHint("Runs the command. This is permanent and is not Trash.")
                 } else {
-                    let extraBlocked = command.needsExtraAcknowledgement
-                        && !state.commandAcknowledgedExtra
                     Button(command.firstConfirmTitle) {
                         state.requestCommandRun()
                     }
@@ -116,25 +125,124 @@ struct CommandPreviewSheet: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .background(
-                        extraBlocked
+                        firstBlocked
                             ? Hearth.muted(dark: dark).opacity(0.4)
-                            : Hearth.permanent(dark: dark)
+                            : Hearth.ember(dark: dark)
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .disabled(extraBlocked)
+                    .disabled(firstBlocked)
                     .accessibilityLabel(command.firstConfirmTitle)
-                    .accessibilityHint(
-                        extraBlocked
-                            ? "Check the extra confirmation first."
-                            : "Shows a second confirm. Does not run the command yet."
-                    )
+                    .accessibilityHint(firstHint(firstBlocked: firstBlocked, listing: listing, empty: emptySelection))
                 }
             }
             .padding(.top, 18)
         }
         .padding(24)
-        .frame(minWidth: 520, minHeight: 240)
+        .frame(minWidth: 560, minHeight: dockerPrune ? 520 : 240)
         .background(Hearth.windowBackground(dark: dark))
+    }
+
+    /// Unused Docker rows the user may uncheck.
+    @ViewBuilder
+    private func pruneList(dark: Bool) -> some View {
+        Text("What will be pruned")
+            .font(Hearth.ui(11))
+            .foregroundStyle(Hearth.muted(dark: dark))
+            .padding(.bottom, 4)
+        if state.isListingCommandReclaim {
+            Text("Listing unused Docker objects…")
+                .font(Hearth.ui(13))
+                .foregroundStyle(Hearth.muted(dark: dark))
+                .padding(.vertical, 12)
+        } else if state.commandReclaimItems.isEmpty {
+            Text("Nothing unused to prune.")
+                .font(Hearth.ui(13))
+                .foregroundStyle(Hearth.muted(dark: dark))
+                .padding(.vertical, 12)
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(DockerReclaimKind.allCases, id: \.self) { kind in
+                        let rows = state.commandReclaimItems.filter { $0.kind == kind }
+                        if !rows.isEmpty {
+                            Text(kind.title)
+                                .font(Hearth.ui(11, weight: .medium))
+                                .foregroundStyle(Hearth.sage(dark: dark))
+                                .padding(.top, 8)
+                                .padding(.bottom, 2)
+                            ForEach(rows) { item in
+                                pruneRow(item, dark: dark)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 280)
+        }
+    }
+
+    private func pruneRow(_ item: DockerReclaimItem, dark: Bool) -> some View {
+        let frozen = state.commandAwaitingSecondConfirm
+        return Toggle(isOn: Binding(
+            get: { state.commandIncludedIDs.contains(item.id) },
+            set: { checked in
+                if frozen { return }
+                if checked {
+                    state.commandIncludedIDs.insert(item.id)
+                } else {
+                    state.commandIncludedIDs.remove(item.id)
+                }
+            }
+        )) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(Hearth.ui(13))
+                    .foregroundStyle(Hearth.text(dark: dark))
+                Text(item.detail)
+                    .font(Hearth.mono(11))
+                    .foregroundStyle(Hearth.muted(dark: dark))
+            }
+        }
+        .toggleStyle(.checkbox)
+        .disabled(frozen)
+        .padding(.vertical, 5)
+        .accessibilityLabel(
+            state.commandIncludedIDs.contains(item.id)
+                ? "Include \(item.title) in prune"
+                : "Exclude \(item.title) from prune"
+        )
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Hearth.hair(dark: dark))
+                .frame(height: 1)
+        }
+    }
+
+    private func displayedCommand(_ command: ExternalCommand) -> String {
+        if isDockerPrune(command) {
+            return DockerPruneCatalog.display(for: state.includedReclaimItems)
+        }
+        return command.display
+    }
+
+    private func isDockerPrune(_ command: ExternalCommand) -> Bool {
+        if case .dockerPrune = command { return true }
+        return false
+    }
+
+    /// Ember for Homebrew and plain prune. Permanent stays on named volumes.
+    private func warningColor(_ command: ExternalCommand, dark: Bool) -> Color {
+        if case .dockerPrune(true) = command {
+            return Hearth.permanent(dark: dark)
+        }
+        return Hearth.ember(dark: dark)
+    }
+
+    private func firstHint(firstBlocked: Bool, listing: Bool, empty: Bool) -> String {
+        if listing { return "Wait until unused Docker objects are listed." }
+        if empty { return "Check at least one item to prune." }
+        if firstBlocked { return "Check the extra confirmation first." }
+        return "Shows a second confirm. Does not run the command yet."
     }
 
     private func copy(_ text: String) {

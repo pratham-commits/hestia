@@ -115,18 +115,40 @@ enum DeletionService {
     }
 }
 
+/// Kind of unused Docker object a prune sheet can list.
+enum DockerReclaimKind: String, Sendable, Hashable, CaseIterable {
+    case container
+    case network
+    case image
+    case volume
+    case buildCache
+
+    /// Section title on the prune sheet.
+    var title: String {
+        switch self {
+        case .container: return "Stopped containers"
+        case .network: return "Unused networks"
+        case .image: return "Dangling images"
+        case .volume: return "Unused volumes"
+        case .buildCache: return "Build cache"
+        }
+    }
+}
+
 /// Allowed Homebrew and Docker commands. No open-ended shell string.
 enum ExternalCommand: Hashable, Sendable {
     /// `brew uninstall` or `brew uninstall --zap` for one formula or cask.
     case brewUninstall(name: String, zap: Bool)
     /// `docker system prune` or `docker system prune --volumes`.
     case dockerPrune(volumes: Bool)
+    /// Remove specific unused Docker objects the user left checked.
+    case dockerReclaim(kind: DockerReclaimKind, identifiers: [String])
 
     /// Binary name Hestia looks up on disk.
     var toolName: String {
         switch self {
         case .brewUninstall: return "brew"
-        case .dockerPrune: return "docker"
+        case .dockerPrune, .dockerReclaim: return "docker"
         }
     }
 
@@ -143,6 +165,19 @@ enum ExternalCommand: Hashable, Sendable {
                 return ["system", "prune", "--volumes"]
             }
             return ["system", "prune"]
+        case .dockerReclaim(let kind, let identifiers):
+            switch kind {
+            case .container:
+                return ["rm", "--force"] + identifiers
+            case .network:
+                return ["network", "rm"] + identifiers
+            case .image:
+                return ["rmi", "--force"] + identifiers
+            case .volume:
+                return ["volume", "rm"] + identifiers
+            case .buildCache:
+                return ["builder", "prune", "--force"]
+            }
         }
     }
 
@@ -158,6 +193,8 @@ enum ExternalCommand: Hashable, Sendable {
             return "Uninstall \(name)"
         case .dockerPrune(let volumes):
             return volumes ? "Docker prune with volumes" : "Docker prune"
+        case .dockerReclaim:
+            return "Docker prune"
         }
     }
 
@@ -174,6 +211,8 @@ enum ExternalCommand: Hashable, Sendable {
                 return "This is not Trash. This permanently deletes Docker named volumes and databases. Postgres, Redis, and any other named volume on this Mac will go with it."
             }
             return "This is not Trash. Docker will permanently remove unused images, containers, and networks."
+        case .dockerReclaim:
+            return "This is not Trash. Docker will permanently remove the checked items."
         }
     }
 
@@ -181,7 +220,9 @@ enum ExternalCommand: Hashable, Sendable {
     var secondWarning: String {
         switch self {
         case .dockerPrune(true):
-            return "Extra confirm. Named volumes can hold live databases. Hestia will run \(display). This is permanent. It is not Trash."
+            return "Extra confirm. Named volumes can hold live databases. Hestia will remove only the checked items. This is permanent. It is not Trash."
+        case .dockerPrune, .dockerReclaim:
+            return "Second confirm. Hestia will remove only the checked items. This is permanent. It is not Trash."
         default:
             return "Second confirm. Hestia will run \(display). This is permanent. It is not Trash."
         }
@@ -199,7 +240,12 @@ enum ExternalCommand: Hashable, Sendable {
 
     /// Label on the second confirm button.
     var runTitle: String {
-        "Run \(display)"
+        switch self {
+        case .dockerPrune, .dockerReclaim:
+            return "Run selected removals"
+        default:
+            return "Run \(display)"
+        }
     }
 
     /// Homebrew `--zap` and Docker `--volumes` need a checkbox before step one.
@@ -233,7 +279,23 @@ enum ExternalCommand: Hashable, Sendable {
             }
         case .dockerPrune:
             break
+        case .dockerReclaim(let kind, let identifiers):
+            if kind == .buildCache { return }
+            if identifiers.isEmpty {
+                throw ExternalRefusal.invalidName("")
+            }
+            if let bad = identifiers.first(where: { !Self.isSafeDockerIdentifier($0) }) {
+                throw ExternalRefusal.invalidName(bad)
+            }
         }
+    }
+
+    /// Docker ids and names: letters, digits, and a few punctuation marks. No flags.
+    static func isSafeDockerIdentifier(_ name: String) -> Bool {
+        if name.isEmpty || name.hasPrefix("-") { return false }
+        if name.contains("..") { return false }
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-:/"))
+        return name.unicodeScalars.allSatisfy { allowed.contains($0) }
     }
 
     /// Homebrew formula and cask tokens: letters, digits, and a few punctuation marks.

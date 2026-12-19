@@ -11,6 +11,7 @@ swiftc -parse-as-library \
   -o "$OUT" \
   "$ROOT/Hestia/Deletion/ProtectedPaths.swift" \
   "$ROOT/Hestia/Deletion/DeletionService.swift" \
+  "$ROOT/Hestia/Jobs/DockerPruneCatalog.swift" \
   "$ROOT/HestiaTests/DeletionTests.swift"
 "$OUT"
 
