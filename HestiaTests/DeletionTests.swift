@@ -94,6 +94,7 @@ enum DeletionTests {
         failed += check("docker listing daemon down is not a cryptic error", dockerListingDaemonDown())
         failed += check("docker listing empty failure is not running", dockerListingEmptyFailure())
         failed += check("ExternalRefusal copy is not error 2", dockerRefusalCopyIsPlain())
+        failed += check("current docker CLI daemon-down text is not running", dockerListingCurrentCLIText())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -607,7 +608,7 @@ enum DeletionTests {
             executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
             run: { _, _ in
                 throw ExternalRefusal.failed(
-                    "Cannot connect to the Docker daemon at unix:///Users/test/.colima/default/docker.sock. Is the docker daemon running?"
+                    "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory"
                 )
             }
         )
@@ -626,5 +627,13 @@ enum DeletionTests {
         return copy.contains("Cannot connect")
             && !copy.contains("ExternalRefusal")
             && !copy.contains("error 2")
+    }
+
+    static func dockerListingCurrentCLIText() -> Bool {
+        DockerPruneCatalog.listFailureCopy(
+            from: ExternalRefusal.failed(
+                "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory"
+            )
+        ) == "Docker is not running."
     }
 }

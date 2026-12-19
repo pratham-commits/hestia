@@ -244,9 +244,13 @@ enum DockerPruneCatalog {
         let lower = message.lowercased()
         if message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
         if lower.contains("cannot connect") { return true }
+        if lower.contains("failed to connect") { return true }
         if lower.contains("docker daemon") { return true }
+        if lower.contains("docker api") { return true }
+        if lower.contains("daemon is running") { return true }
         if lower.contains("is the docker daemon running") { return true }
         if lower.contains("connection refused") { return true }
+        if lower.contains("docker.sock") { return true }
         return false
     }
 
