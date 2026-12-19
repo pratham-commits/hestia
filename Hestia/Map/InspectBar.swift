@@ -44,6 +44,7 @@ struct InspectBar: View {
     private var inspectNodes: [FileNode] {
         let many = state.selectedNodes
         if !many.isEmpty { return many }
+        if state.isSelecting { return [] }
         if let url = state.selectedURL, let node = state.node(at: url) {
             return [node]
         }

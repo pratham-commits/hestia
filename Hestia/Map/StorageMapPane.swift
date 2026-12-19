@@ -44,17 +44,29 @@ struct StorageMapPane: View {
                 .help("Refresh")
                 .accessibilityLabel("Refresh")
                 .padding(.trailing, 10)
-                Button(state.isSelecting ? "Done" : "Select") {
-                    state.toggleSelecting()
+                Button(state.isSelecting ? "Deselect all" : "Select") {
+                    if state.isSelecting {
+                        state.deselectAll()
+                    } else {
+                        state.beginSelecting()
+                    }
                 }
                 .buttonStyle(.plain)
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.ember(dark: dark))
                 .padding(.trailing, 10)
-                .accessibilityLabel(state.isSelecting ? "Exit select mode" : "Select items")
+                .accessibilityLabel(state.isSelecting ? "Deselect all" : "Select items")
                 viewToggle(dark: dark)
             }
             .padding(.bottom, 10)
+
+            if state.isSelecting {
+                Text("Click a selected tile or row again to drop just that one.")
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.muted(dark: dark))
+                    .padding(.bottom, 8)
+                    .accessibilityLabel("Click a selected tile or row again to deselect that item")
+            }
 
             if state.isScanPartial {
                 partialBanner(dark: dark)

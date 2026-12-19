@@ -27,7 +27,7 @@ struct StorageListView: View {
                         node: row.node,
                         depth: row.depth,
                         selected: state.selectedURLs.contains(row.node.url)
-                            || state.selectedURL == row.node.url,
+                            || (!state.isSelecting && state.selectedURL == row.node.url),
                         expanded: state.listOpen.contains(row.node.url),
                         dark: dark,
                         onSingle: {

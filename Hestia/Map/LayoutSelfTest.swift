@@ -33,6 +33,9 @@ enum LayoutSelfTest {
         failed += check("single click nests, does not enter", clickNests())
         failed += check("command click selects, does not nest", commandClickSelects())
         failed += check("select mode click does not nest", selectModeDoesNotNest())
+        failed += check("second select click drops that item", selectClickDeselects())
+        failed += check("deselect all leaves select mode", deselectAllLeavesSelectMode())
+        failed += check("confirmed trash leaves select mode", trashConfirmLeavesSelectMode())
         failed += check("double click header enters", clickEnters())
         failed += check("minus collapses nest", clickMinus())
         failed += check("enter then back via AppState", enterAndBack())
@@ -213,6 +216,48 @@ enum LayoutSelfTest {
         view.handleClick(at: point, clickCount: 1)
         RunLoop.main.run(until: Date().addingTimeInterval(0.35))
         return selected?.name == "Users" && nestedURL == nil
+    }
+
+    @MainActor
+    private static func selectClickDeselects() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        guard let users = state.children(of: state.currentURL).first(where: { $0.name == "Users" }) else {
+            return false
+        }
+        state.selectedURL = users.url
+        state.beginSelecting()
+        let startedSelected = state.selectedURLs.contains(users.url)
+        state.toggleSelection(of: users)
+        return startedSelected
+            && !state.selectedURLs.contains(users.url)
+            && state.selectedURL != users.url
+    }
+
+    @MainActor
+    private static func deselectAllLeavesSelectMode() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        guard let users = state.children(of: state.currentURL).first(where: { $0.name == "Users" }) else {
+            return false
+        }
+        state.beginSelecting()
+        state.toggleSelection(of: users)
+        state.deselectAll()
+        return !state.isSelecting && state.selectedURLs.isEmpty && state.selectedURL == nil
+    }
+
+    @MainActor
+    private static func trashConfirmLeavesSelectMode() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        guard let users = state.children(of: state.currentURL).first(where: { $0.name == "Users" }) else {
+            return false
+        }
+        state.beginSelecting()
+        state.toggleSelection(of: users)
+        state.leaveSelecting()
+        return !state.isSelecting && state.selectedURLs.isEmpty
     }
 
     private static func clickEnters() -> Bool {

@@ -358,23 +358,44 @@ final class AppState {
         }
     }
 
-    /// Turns select mode on or off. Nest and list-expand stay as they are
+    /// Turns select mode on. Nest and list-expand stay as they are
     /// until this is on, or the user ⌘-clicks.
-    func toggleSelecting() {
-        isSelecting.toggle()
-        if isSelecting, let url = selectedURL {
+    func beginSelecting() {
+        isSelecting = true
+        if let url = selectedURL {
             selectedURLs.insert(url)
         }
     }
 
+    /// Clears the multi-select set and returns to single-click nest.
+    func leaveSelecting() {
+        isSelecting = false
+        selectedURLs = []
+        selectedURL = nil
+    }
+
+    /// Clears every selected tile or row. An empty set leaves select mode
+    /// so the Select button comes back.
+    func deselectAll() {
+        leaveSelecting()
+    }
+
     /// Adds or removes `node` from the Trash selection. Does not nest.
+    /// Clicking an already-selected item drops only that item.
     func toggleSelection(of node: FileNode) {
         if selectedURLs.contains(node.url) {
             selectedURLs.remove(node.url)
+            if selectedURL == node.url {
+                selectedURL = selectedURLs.first
+            }
+            if selectedURLs.isEmpty {
+                isSelecting = false
+                selectedURL = nil
+            }
         } else {
             selectedURLs.insert(node.url)
+            selectedURL = node.url
         }
-        selectedURL = node.url
     }
 
     /// Nodes currently in the multi-select set, size descending.
@@ -475,6 +496,7 @@ final class AppState {
                 for url in moved {
                     dropTrashed(url)
                 }
+                leaveSelecting()
                 trashPreview = []
                 trashBusy = false
             } catch let refusal as DeletionRefusal {

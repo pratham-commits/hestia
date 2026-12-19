@@ -51,6 +51,7 @@ final class TreemapNSView: NSView {
 
     private var clickWork: DispatchWorkItem?
     private var hoverURL: URL?
+    private var hoverPoint: CGPoint?
 
     override var isFlipped: Bool { true }
     /// False so a too-large hosting frame cannot paint over SwiftUI chrome.
@@ -73,15 +74,23 @@ final class TreemapNSView: NSView {
         for tile in tiles {
             drawTile(tile, depth: 0)
         }
+        drawHoverTip()
     }
 
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let url = hitTile(at: point, in: tiles)?.node.url
-        if url != hoverURL {
+        if url != hoverURL || hoverPoint != point {
             hoverURL = url
+            hoverPoint = url == nil ? nil : point
             needsDisplay = true
         }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hoverURL = nil
+        hoverPoint = nil
+        needsDisplay = true
     }
 
     override func updateTrackingAreas() {
@@ -90,7 +99,7 @@ final class TreemapNSView: NSView {
         addTrackingArea(
             NSTrackingArea(
                 rect: bounds,
-                options: [.activeInKeyWindow, .mouseMoved, .inVisibleRect],
+                options: [.activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect],
                 owner: self,
                 userInfo: nil
             )
@@ -203,7 +212,7 @@ final class TreemapNSView: NSView {
         path.fill()
 
         let selected = selectedURLs.contains(tile.node.url)
-            || selectedURL == tile.node.url
+            || (!isSelecting && selectedURL == tile.node.url)
             || hoverURL == tile.node.url
         if selected {
             NSColor.hearthHex(dark ? 0xE07A48 : 0xC45C32).setStroke()
@@ -305,6 +314,59 @@ final class TreemapNSView: NSView {
         let bound = ns.boundingRect(with: textRect.size, options: [.usesLineFragmentOrigin], attributes: attrs)
         drawRect.origin.y += max(0, (textRect.height - bound.height) / 2)
         ns.draw(with: drawRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
+    }
+
+    /// Name chip next to the pointer so truncated tiles stay readable.
+    private func drawHoverTip() {
+        guard let url = hoverURL, let point = hoverPoint,
+              let node = node(for: url, in: tiles) else { return }
+        let dark = isDark
+        let title = node.name
+        let font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let color = NSColor.hearthHex(dark ? 0xE7DCCE : 0x2C261E)
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: color,
+        ]
+        let textSize = (title as NSString).size(withAttributes: attrs)
+        let padX: CGFloat = 10
+        let padY: CGFloat = 7
+        var rect = CGRect(
+            x: point.x + 16,
+            y: point.y + 18,
+            width: ceil(textSize.width) + padX * 2,
+            height: ceil(textSize.height) + padY * 2
+        )
+        if rect.maxX > bounds.maxX - 4 { rect.origin.x = max(4, bounds.maxX - rect.width - 4) }
+        if rect.maxY > bounds.maxY - 4 { rect.origin.y = max(4, point.y - rect.height - 10) }
+        if rect.minX < 4 { rect.origin.x = 4 }
+        if rect.minY < 4 { rect.origin.y = 4 }
+
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 10
+        shadow.shadowOffset = NSSize(width: 0, height: 0)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.5 : 0.22)
+        shadow.set()
+        let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+        NSColor.hearthHex(dark ? 0x1E1A16 : 0xF3EDE3).setFill()
+        path.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.hearthHex(dark ? 0xE07A48 : 0xC45C32).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+        (title as NSString).draw(
+            at: CGPoint(x: rect.minX + padX, y: rect.minY + padY),
+            withAttributes: attrs
+        )
+    }
+
+    private func node(for url: URL, in tiles: [Tile]) -> FileNode? {
+        for tile in tiles {
+            if tile.node.url == url { return tile.node }
+            if let nested = node(for: url, in: tile.children) { return nested }
+        }
+        return nil
     }
 
     private func fillColor(for node: FileNode, dark: Bool) -> NSColor {
