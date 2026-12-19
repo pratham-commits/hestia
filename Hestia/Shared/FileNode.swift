@@ -89,4 +89,34 @@ enum ScanPhase: Equatable, Sendable {
 enum HestiaURLs {
     /// Root of the volumes list.
     static let volumes = URL(string: "hestia://volumes")!
+
+    /// Throwaway folder for live Trash tests. Never Pratham's real files.
+    static var trashLab: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+    }
+}
+
+extension FileNode {
+    /// A one-off node for a job row that is not yet in the map tree.
+    static func jobItem(
+        url: URL,
+        size: Int64,
+        kind: NodeKind = .file
+    ) -> FileNode {
+        FileNode(
+            url: url,
+            name: url.lastPathComponent,
+            size: size,
+            logicalSize: size,
+            usesPhysicalSize: true,
+            kind: kind,
+            capacity: nil,
+            available: nil,
+            isInternal: false,
+            isReadable: true,
+            isRollup: false,
+            children: []
+        )
+    }
 }

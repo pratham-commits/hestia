@@ -1,9 +1,10 @@
-// Left job list. Storage map is the only live job in milestone 1.
-// Swift note: `ForEach` walks a collection and makes a view per item.
+// Left job list. Every sidebar job is live.
+// Swift note: pin the footer with `safeAreaInset` instead of `Spacer()`.
+// A spacer here plus an unbounded detail column pushes both panes off-screen.
 
 internal import SwiftUI
 
-/// Left job list. Storage map is the only live job in milestone 1.
+/// Left job list. Every sidebar job is live.
 struct SidebarView: View {
     @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var scheme
@@ -30,9 +31,10 @@ struct SidebarView: View {
                     jobRow(job, dark: dark)
                 }
             }
-
-            Spacer()
-
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(volumeFoot)
                     .font(Hearth.ui(11))
@@ -41,18 +43,18 @@ struct SidebarView: View {
                     .font(Hearth.mono(11))
                     .foregroundStyle(Hearth.muted(dark: dark))
             }
-            .padding(.horizontal, 8)
-            .padding(.top, 10)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Hearth.sidebarBackground(dark: dark))
         }
-        .padding(12)
-        .frame(maxHeight: .infinity)
         .background(Hearth.sidebarBackground(dark: dark))
     }
 
     private func jobRow(_ job: JobSection, dark: Bool) -> some View {
         let on = state.job == job
         return Button {
-            state.job = job
+            state.openJob(job)
         } label: {
             HStack(spacing: 9) {
                 ShrineImage(
@@ -81,6 +83,8 @@ struct SidebarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(job.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var volumeFoot: String {

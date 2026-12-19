@@ -23,6 +23,9 @@ enum ShrineIcon: String, Sendable {
 
     /// Rasterized glyph at `size`.
     func image(size: CGFloat, color: NSColor, filled: Bool = true) -> NSImage {
+        if self == .mark, let mark = Self.tintedMark(size: size, color: color) {
+            return mark
+        }
         let image = NSImage(size: NSSize(width: size, height: size))
         image.lockFocus()
         if let ctx = NSGraphicsContext.current?.cgContext {
@@ -31,6 +34,30 @@ enum ShrineIcon: String, Sendable {
         image.unlockFocus()
         image.isTemplate = false
         return image
+    }
+
+    /// Dock shrine PNG, tinted to `color`. Nil when the asset is missing.
+    private static func tintedMark(size: CGFloat, color: NSColor) -> NSImage? {
+        guard let src = markTemplate() else { return nil }
+        let image = NSImage(size: NSSize(width: size, height: size))
+        image.lockFocus()
+        defer { image.unlockFocus() }
+        let rect = NSRect(origin: .zero, size: NSSize(width: size, height: size))
+        color.setFill()
+        rect.fill()
+        src.draw(in: rect, from: .zero, operation: .destinationIn, fraction: 1)
+        image.isTemplate = false
+        return image
+    }
+
+    /// White-on-transparent shrine shipped next to the Dock PNGs.
+    private static func markTemplate() -> NSImage? {
+        if let url = Bundle.main.url(forResource: "hestia-mark", withExtension: "png") {
+            return NSImage(contentsOf: url)
+        }
+        let fallback = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/Resources/hestia-mark.png")
+        return NSImage(contentsOf: fallback)
     }
 
     /// Draws the glyph into `ctx` at `size`.
@@ -79,15 +106,16 @@ enum ShrineIcon: String, Sendable {
     private func paint(_ ctx: CGContext, filled: Bool) {
         switch self {
         case .mark:
-            stroke(ctx, "M5.2 13.2 16 4.6 26.8 13.2", width: 1.7)
-            stroke(ctx, "M8 13.4V26.2h16V13.4", width: 1.65)
-            path(ctx, "M12.2 26.2v-7.1c0-2.1 1.7-3.6 3.8-3.6s3.8 1.5 3.8 3.6v7.1", width: 1.6, fill: filled)
-            stroke(ctx, "M6.4 26.2h19.2", width: 1.7)
-            stroke(ctx, "M16 18.4c-.15-2.8 1.1-5.1 2.2-6.2.9 1.4 1.2 3.1.4 6.1", width: 1.45)
-            stroke(ctx, "M13.8 19.2c.2-1.7-.4-3-.1-3.2", width: 1.2)
-            rect(ctx, x: 7.4, y: 27.2, w: 5.2, h: 2.2, rx: 0.4, width: 1.15, fill: filled)
-            rect(ctx, x: 13.4, y: 27.2, w: 5.2, h: 2.2, rx: 0.4, width: 1.15, fill: filled)
-            rect(ctx, x: 19.4, y: 27.2, w: 5.2, h: 2.2, rx: 0.4, width: 1.15, fill: filled)
+            // Same orange-outline shrine as the Dock PNG: roof, posts, arch,
+            // three-tongue flame, brick plinth. Outline only — no oval fill.
+            stroke(ctx, "M5.2 13.0 16.0 4.2 26.8 13.0", width: 1.55)
+            stroke(ctx, "M8.0 14.2V24.8", width: 1.5)
+            stroke(ctx, "M24.0 14.2V24.8", width: 1.5)
+            stroke(ctx, "M11.6 24.8V17.4c0-3.0 2.0-5.2 4.4-5.2s4.4 2.2 4.4 5.2V24.8", width: 1.5)
+            rect(ctx, x: 7.0, y: 24.6, w: 18.0, h: 3.8, rx: 0.7, width: 1.4, fill: false)
+            stroke(ctx, "M13.0 24.6V28.4", width: 1.3)
+            stroke(ctx, "M19.0 24.6V28.4", width: 1.3)
+            paintThreeTongueFlame(ctx)
         case .tiles:
             rect(ctx, x: 2.1, y: 3.3, w: 8.7, h: 7.9, rx: 1.15, width: 1.55, fill: filled)
             rect(ctx, x: 12.4, y: 2.9, w: 9.4, h: 8.4, rx: 1.15, width: 1.55, fill: filled)
@@ -133,6 +161,20 @@ enum ShrineIcon: String, Sendable {
             ctx.strokePath()
             stroke(ctx, "M7.6 11.2h8.7M7.6 14.4h6.2M7.6 17.4h4.4", width: 1.3)
         }
+    }
+
+    /// Three-tongue flame plus inner wick, matching the Dock shrine.
+    private func paintThreeTongueFlame(_ ctx: CGContext) {
+        stroke(
+            ctx,
+            "M13.0 24.2C11.6 21.0 12.4 18.6 13.8 17.2C12.4 17.8 11.4 16.8 11.8 15.2C13.0 14.4 14.2 15.2 14.8 13.6C15.4 11.6 15.8 9.8 16.2 8.4C17.2 10.4 18.0 12.4 18.6 14.0C19.4 15.0 20.8 14.6 21.0 16.0C21.2 17.4 20.2 18.0 19.2 17.4C20.2 19.2 20.8 21.4 19.2 24.2C17.8 24.8 14.2 24.8 13.0 24.2Z",
+            width: 1.35
+        )
+        stroke(
+            ctx,
+            "M15.2 23.6C14.8 21.6 15.4 20.0 16.2 18.4C17.0 20.0 17.4 21.6 16.8 23.6",
+            width: 1.2
+        )
     }
 
     private func stroke(_ ctx: CGContext, _ d: String, width: CGFloat) {

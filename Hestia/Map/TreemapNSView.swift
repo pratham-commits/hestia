@@ -5,6 +5,14 @@
 
 internal import AppKit
 
+/// Shared pause so a double-click can cancel nest or list-expand.
+enum FolderClickTiming {
+    /// Wait this long before treating a click as a single-click nest.
+    static var singleClickDelay: TimeInterval {
+        NSEvent.doubleClickInterval + 0.05
+    }
+}
+
 /// AppKit view that draws packed tiles and handles nest / enter clicks.
 final class TreemapNSView: NSView {
     /// One on-screen tile, possibly with nested children.
@@ -26,7 +34,10 @@ final class TreemapNSView: NSView {
     var parentURL: URL = HestiaURLs.volumes
     var childrenOf: (URL) -> [FileNode] = { _ in [] }
     var selectedURL: URL?
+    var selectedURLs: Set<URL> = []
+    var isSelecting = false
     var onSelect: ((FileNode) -> Void)?
+    var onToggleSelect: ((FileNode) -> Void)?
     var onNest: ((FileNode) -> Void)?
     var onEnter: ((FileNode) -> Void)?
     var onCollapse: ((URL) -> Void)?
@@ -48,6 +59,7 @@ final class TreemapNSView: NSView {
 
     private var clickWork: DispatchWorkItem?
     private var hoverURL: URL?
+    private var hoverPoint: CGPoint?
 
     override var isFlipped: Bool { true }
     /// False so a too-large hosting frame cannot paint over SwiftUI chrome.
@@ -70,15 +82,23 @@ final class TreemapNSView: NSView {
         for tile in tiles {
             drawTile(tile, depth: 0)
         }
+        drawHoverTip()
     }
 
     override func mouseMoved(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         let url = hitTile(at: point, in: tiles)?.node.url
-        if url != hoverURL {
+        if url != hoverURL || hoverPoint != point {
             hoverURL = url
+            hoverPoint = url == nil ? nil : point
             needsDisplay = true
         }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hoverURL = nil
+        hoverPoint = nil
+        needsDisplay = true
     }
 
     override func updateTrackingAreas() {
@@ -87,7 +107,7 @@ final class TreemapNSView: NSView {
         addTrackingArea(
             NSTrackingArea(
                 rect: bounds,
-                options: [.activeInKeyWindow, .mouseMoved, .inVisibleRect],
+                options: [.activeInKeyWindow, .mouseMoved, .mouseEnteredAndExited, .inVisibleRect],
                 owner: self,
                 userInfo: nil
             )
@@ -96,27 +116,41 @@ final class TreemapNSView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        handleClick(at: point, clickCount: event.clickCount)
+        handleClick(
+            at: point,
+            clickCount: event.clickCount,
+            commandKey: event.modifierFlags.contains(.command)
+        )
     }
 
     /// View-local point. Tests call this so they do not have to build an NSEvent.
-    func handleClick(at point: CGPoint, clickCount: Int) {
+    func handleClick(at point: CGPoint, clickCount: Int, commandKey: Bool = false) {
         guard let hit = hitDetail(at: point, in: tiles) else { return }
-
-        if hit.inMinus {
-            clickWork?.cancel()
-            onCollapse?(hit.tile.node.url)
-            return
-        }
 
         if clickCount >= 2 {
             clickWork?.cancel()
             clickWork = nil
-            if hit.tile.expanded, hit.inHeader {
+            if hit.tile.node.isDirectory {
                 onEnter?(hit.tile.node)
-            } else if hit.tile.node.isDirectory {
-                onNest?(hit.tile.node)
             }
+            return
+        }
+
+        if commandKey || isSelecting {
+            clickWork?.cancel()
+            clickWork = nil
+            onToggleSelect?(hit.tile.node)
+            return
+        }
+
+        // Nested header: wait so a double-click can enter instead.
+        if hit.tile.expanded, hit.inHeader {
+            clickWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in
+                self?.onCollapse?(hit.tile.node.url)
+            }
+            clickWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + FolderClickTiming.singleClickDelay, execute: work)
             return
         }
 
@@ -129,7 +163,7 @@ final class TreemapNSView: NSView {
             }
         }
         clickWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + FolderClickTiming.singleClickDelay, execute: work)
     }
 
     override func resetCursorRects() {
@@ -146,18 +180,15 @@ final class TreemapNSView: NSView {
 
     private func hitDetail(at point: CGPoint, in tiles: [Tile]) -> Hit? {
         for tile in tiles.reversed() {
-            if tile.expanded {
-                if tile.minus.insetBy(dx: -8, dy: -6).contains(point) {
-                    return Hit(tile: tile, inHeader: true, inMinus: true)
-                }
-                if let child = hitDetail(at: point, in: tile.children) {
-                    return child
-                }
-                if tile.header.contains(point) {
-                    return Hit(tile: tile, inHeader: true, inMinus: false)
-                }
+        if tile.expanded {
+            if let child = hitDetail(at: point, in: tile.children) {
+                return child
+            }
+            if tile.header.contains(point) {
+                return Hit(tile: tile, inHeader: true, inMinus: false)
+            }
                 if tile.frame.contains(point) {
-                    return Hit(tile: tile, inHeader: true, inMinus: false)
+                    return Hit(tile: tile, inHeader: false, inMinus: false)
                 }
             } else if tile.frame.contains(point) {
                 return Hit(tile: tile, inHeader: false, inMinus: false)
@@ -188,7 +219,9 @@ final class TreemapNSView: NSView {
         fill.setFill()
         path.fill()
 
-        let selected = selectedURL == tile.node.url || hoverURL == tile.node.url
+        let selected = selectedURLs.contains(tile.node.url)
+            || (!isSelecting && selectedURL == tile.node.url)
+            || hoverURL == tile.node.url
         if selected {
             NSColor.hearthHex(dark ? 0xE07A48 : 0xC45C32).setStroke()
             path.lineWidth = 1
@@ -206,21 +239,11 @@ final class TreemapNSView: NSView {
     }
 
     private func drawHeader(_ tile: Tile, text: NSColor, dark: Bool) {
-        let minus = tile.minus
-        text.withAlphaComponent(0.12).setFill()
-        NSBezierPath(roundedRect: minus, xRadius: 2, yRadius: 2).fill()
-        text.setStroke()
-        let minusPath = NSBezierPath()
-        minusPath.lineWidth = 1.4
-        minusPath.move(to: CGPoint(x: minus.midX - 4, y: minus.midY))
-        minusPath.line(to: CGPoint(x: minus.midX + 4, y: minus.midY))
-        minusPath.stroke()
-
         let sizeWidth: CGFloat = 76
         let nameRect = CGRect(
-            x: minus.maxX + 6,
+            x: tile.header.minX + 8,
             y: tile.header.minY,
-            width: max(0, tile.header.maxX - sizeWidth - 12 - minus.maxX),
+            width: max(0, tile.header.width - sizeWidth - 16),
             height: tile.header.height
         )
         drawString(tile.node.name, in: nameRect, color: text, size: 12, serif: true, icon: tile.node)
@@ -291,6 +314,73 @@ final class TreemapNSView: NSView {
         ns.draw(with: drawRect, options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs)
     }
 
+    /// Name and size chip next to the pointer so truncated tiles stay readable.
+    private func drawHoverTip() {
+        guard let url = hoverURL, let point = hoverPoint,
+              let node = node(for: url, in: tiles) else { return }
+        let dark = isDark
+        let title = node.name
+        let sizeText = node.capacity.map { ByteSize.formatUsed(node.size, of: $0) }
+            ?? ByteSize.format(node.size)
+        let titleFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+        let sizeFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        let titleColor = NSColor.hearthHex(dark ? 0xE7DCCE : 0x2C261E)
+        let sizeColor = NSColor.hearthHex(dark ? 0xA89B8C : 0x6E6458)
+        let titleAttrs: [NSAttributedString.Key: Any] = [
+            .font: titleFont,
+            .foregroundColor: titleColor,
+        ]
+        let sizeAttrs: [NSAttributedString.Key: Any] = [
+            .font: sizeFont,
+            .foregroundColor: sizeColor,
+        ]
+        let titleSize = (title as NSString).size(withAttributes: titleAttrs)
+        let sizeLineSize = (sizeText as NSString).size(withAttributes: sizeAttrs)
+        let padX: CGFloat = 10
+        let padY: CGFloat = 7
+        let gap: CGFloat = 2
+        var rect = CGRect(
+            x: point.x + 16,
+            y: point.y + 18,
+            width: ceil(max(titleSize.width, sizeLineSize.width)) + padX * 2,
+            height: ceil(titleSize.height + sizeLineSize.height + gap) + padY * 2
+        )
+        if rect.maxX > bounds.maxX - 4 { rect.origin.x = max(4, bounds.maxX - rect.width - 4) }
+        if rect.maxY > bounds.maxY - 4 { rect.origin.y = max(4, point.y - rect.height - 10) }
+        if rect.minX < 4 { rect.origin.x = 4 }
+        if rect.minY < 4 { rect.origin.y = 4 }
+
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowBlurRadius = 10
+        shadow.shadowOffset = NSSize(width: 0, height: 0)
+        shadow.shadowColor = NSColor.black.withAlphaComponent(dark ? 0.5 : 0.22)
+        shadow.set()
+        let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+        NSColor.hearthHex(dark ? 0x1E1A16 : 0xF3EDE3).setFill()
+        path.fill()
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.hearthHex(dark ? 0xE07A48 : 0xC45C32).setStroke()
+        path.lineWidth = 1
+        path.stroke()
+        (title as NSString).draw(
+            at: CGPoint(x: rect.minX + padX, y: rect.minY + padY),
+            withAttributes: titleAttrs
+        )
+        (sizeText as NSString).draw(
+            at: CGPoint(x: rect.minX + padX, y: rect.minY + padY + titleSize.height + gap),
+            withAttributes: sizeAttrs
+        )
+    }
+
+    private func node(for url: URL, in tiles: [Tile]) -> FileNode? {
+        for tile in tiles {
+            if tile.node.url == url { return tile.node }
+            if let nested = node(for: url, in: tile.children) { return nested }
+        }
+        return nil
+    }
+
     private func fillColor(for node: FileNode, dark: Bool) -> NSColor {
         if isSystem(node) {
             return NSColor.hearthHex(dark ? 0x4A5554 : 0x8B9897)
@@ -319,16 +409,23 @@ enum TreemapLayout {
     static let headerHeight: CGFloat = 28
 
     /// Packs `nodes` into `bounds`, expanding URLs in `nested`.
+    /// Nested maps pass `compactStrip` so leftover small children do not
+    /// fill the nest as a list of equal-height rows.
     static func build(
         nodes: [FileNode],
         in bounds: CGRect,
         nested: Set<URL>,
         parentURL: URL,
-        childrenOf: (URL) -> [FileNode]
+        childrenOf: (URL) -> [FileNode],
+        compactStrip: Bool = false
     ) -> [TreemapNSView.Tile] {
         guard !nodes.isEmpty, bounds.width > 2, bounds.height > 2 else { return [] }
         let sorted = nodes.sorted { $0.size > $1.size }
-        let packed = TreemapPacker.pack(sizes: sorted.map(\.size), in: bounds)
+        let packed = TreemapPacker.pack(
+            sizes: sorted.map(\.size),
+            in: bounds,
+            compactStrip: compactStrip
+        )
         let visible: [FileNode]
         if packed.rolledCount > 0, packed.tiles.count >= 1 {
             let headCount = packed.tiles.count - 1
@@ -353,7 +450,6 @@ enum TreemapLayout {
         let open = nested.contains(node.url) && node.isDirectory
         if open {
             let header = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(headerHeight, frame.height))
-            let minus = CGRect(x: frame.minX + 6, y: frame.minY + 3, width: 28, height: 22)
             let nest = CGRect(
                 x: frame.minX + 3,
                 y: header.maxY,
@@ -362,10 +458,17 @@ enum TreemapLayout {
             )
             let childTiles = innerKids.isEmpty
                 ? []
-                : build(nodes: innerKids, in: nest, nested: nested, parentURL: node.url, childrenOf: childrenOf)
+                : build(
+                    nodes: innerKids,
+                    in: nest,
+                    nested: nested,
+                    parentURL: node.url,
+                    childrenOf: childrenOf,
+                    compactStrip: true
+                )
             return TreemapNSView.Tile(
                 node: node, frame: frame, expanded: true,
-                header: header, minus: minus, nest: nest, children: childTiles
+                header: header, minus: .zero, nest: nest, children: childTiles
             )
         }
         return TreemapNSView.Tile(

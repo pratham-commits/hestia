@@ -91,8 +91,34 @@ enum DirectoryWalk {
             depth: 0,
             gate: gate,
             shouldCancel: shouldCancel,
-            emit: emit
+            emit: emit,
+            descendPackages: false
         )
+    }
+
+    /// Measures a bundle (.app) by walking its contents.
+    ///
+    /// The main disk scan treats packages as files, so Slack.app would
+    /// otherwise show as a 96-byte directory inode. Applications needs the
+    /// real tree size. Nested frameworks are included.
+    static func measureBundle(
+        url: URL,
+        shouldCancel: @escaping @Sendable () -> Bool = { false }
+    ) async throws -> NodeDraft {
+        let gate = WalkGate(limit: 4)
+        let parent = url.deletingLastPathComponent()
+        let result = try await walk(
+            url: url,
+            parent: parent.path == url.path ? nil : parent,
+            volumeRoot: URL(fileURLWithPath: "/"),
+            kind: .folder,
+            depth: 0,
+            gate: gate,
+            shouldCancel: shouldCancel,
+            emit: { _ in },
+            descendPackages: true
+        )
+        return result.node
     }
 
     private static func walk(
@@ -103,7 +129,8 @@ enum DirectoryWalk {
         depth: Int,
         gate: WalkGate,
         shouldCancel: @escaping @Sendable () -> Bool,
-        emit: @escaping @Sendable (NodeDraft) async -> Void
+        emit: @escaping @Sendable (NodeDraft) async -> Void,
+        descendPackages: Bool
     ) async throws -> (node: NodeDraft, skipped: [SkippedPath]) {
         try Task.checkCancellation()
         if shouldCancel() {
@@ -113,7 +140,14 @@ enum DirectoryWalk {
         // Hold a slot only while this folder is listing. Waiting on children
         // with the slot still taken deadlocks the gate.
         let listing = try await gate.withSlot {
-            try listFolder(url: url, parent: parent, volumeRoot: volumeRoot, kind: kind, depth: depth)
+            try listFolder(
+                url: url,
+                parent: parent,
+                volumeRoot: volumeRoot,
+                kind: kind,
+                depth: depth,
+                descendPackages: descendPackages
+            )
         }
 
         switch listing {
@@ -137,7 +171,8 @@ enum DirectoryWalk {
                             depth: depth + 1,
                             gate: gate,
                             shouldCancel: shouldCancel,
-                            emit: emit
+                            emit: emit,
+                            descendPackages: descendPackages
                         )
                     }
                 }
@@ -182,7 +217,8 @@ enum DirectoryWalk {
         parent: URL?,
         volumeRoot: URL,
         kind: NodeKind,
-        depth: Int
+        depth: Int,
+        descendPackages: Bool
     ) throws -> FolderListing {
         let keys: Set<URLResourceKey> = resourceKeys
         let values: URLResourceValues
@@ -205,7 +241,7 @@ enum DirectoryWalk {
         }
 
         let isPackage = values.isPackage == true
-        let isDir = values.isDirectory == true && !isPackage
+        let isDir = values.isDirectory == true && (!isPackage || descendPackages)
         if !isDir {
             let (physical, logical, usedPhysical) = fileSizes(values)
             return .finished(
@@ -273,7 +309,7 @@ enum DirectoryWalk {
             }
             if childValues.isSymbolicLink == true { continue }
             let childIsPackage = childValues.isPackage == true
-            let childIsDir = childValues.isDirectory == true && !childIsPackage
+            let childIsDir = childValues.isDirectory == true && (!childIsPackage || descendPackages)
             if childIsDir {
                 dirs.append(child)
             } else {
@@ -307,7 +343,8 @@ enum DirectoryWalk {
             parent: url.deletingLastPathComponent(),
             volumeRoot: url,
             kind: .folder,
-            depth: 1
+            depth: 1,
+            descendPackages: false
         ) {
         case .finished:
             return (0, 0, [], [])
@@ -317,7 +354,17 @@ enum DirectoryWalk {
     }
 
     /// Lists files and folders in `url` without walking deeper.
-    static func listImmediate(url: URL) -> ImmediateListing {
+    ///
+    /// - Parameter childLimit: Map cap of 80. Pass `nil` to keep every child,
+    ///   which Applications needs so a 90th app is not rolled into "other".
+    /// - Parameter includeHidden: When true, names that start with `.` stay in
+    ///   the list. Developer junk needs `.venv` and `.build`. The map still
+    ///   hides them in `displayChildren`.
+    static func listImmediate(
+        url: URL,
+        childLimit: Int? = immediateChildLimit,
+        includeHidden: Bool = false
+    ) -> ImmediateListing {
         let fm = FileManager()
         // Cheap keys only. Allocated size on every file in Downloads is what
         // froze the window on double-click.
@@ -344,7 +391,7 @@ enum DirectoryWalk {
         for child in children {
             let name = child.lastPathComponent
             if skipNames.contains(name) { continue }
-            if name.hasPrefix(".") { continue }
+            if !includeHidden, name.hasPrefix(".") { continue }
             if url.path == "/" && (name == "Volumes" || name == "dev" || name == "cores") { continue }
             guard let values = try? child.resourceValues(forKeys: cheapKeys) else {
                 skipped.append(SkippedPath(url: child, reason: "unreadable"))
@@ -362,15 +409,20 @@ enum DirectoryWalk {
                 )
             }
         }
-        let split = capping(nodes)
+        let split = capping(nodes, limit: childLimit)
         return ImmediateListing(nodes: split.keep, overflow: split.overflow, skipped: skipped)
     }
 
-    /// Keeps the largest folders, then the largest files, up to `immediateChildLimit`.
-    private static func capping(_ nodes: [NodeDraft]) -> (keep: [NodeDraft], overflow: [NodeDraft]) {
+    /// Keeps the largest folders, then the largest files, up to `limit`.
+    private static func capping(
+        _ nodes: [NodeDraft],
+        limit: Int?
+    ) -> (keep: [NodeDraft], overflow: [NodeDraft]) {
+        guard let limit else {
+            return (nodes, [])
+        }
         let folders = nodes.filter { $0.kind != .file }.sorted { $0.size > $1.size }
         let files = nodes.filter { $0.kind == .file }.sorted { $0.size > $1.size }
-        let limit = immediateChildLimit
         if folders.count >= limit {
             return (Array(folders.prefix(limit - 1)), Array(folders.dropFirst(limit - 1)) + files)
         }

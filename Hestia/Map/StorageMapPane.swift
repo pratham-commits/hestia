@@ -32,14 +32,41 @@ struct StorageMapPane: View {
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }
                 Spacer()
-                Button("Refresh") { state.refreshCurrentFolder() }
-                    .buttonStyle(.plain)
-                    .font(Hearth.ui(12))
-                    .foregroundStyle(Hearth.ember(dark: dark))
-                    .padding(.trailing, 10)
+                Button {
+                    state.refreshCurrentFolder()
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                        .labelStyle(.iconOnly)
+                        .font(Hearth.ui(13, weight: .medium))
+                        .foregroundStyle(Hearth.ember(dark: dark))
+                }
+                .buttonStyle(.plain)
+                .help("Refresh")
+                .accessibilityLabel("Refresh")
+                .padding(.trailing, 10)
+                Button(state.isSelecting ? "Deselect all" : "Select") {
+                    if state.isSelecting {
+                        state.deselectAll()
+                    } else {
+                        state.beginSelecting()
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(Hearth.ui(12))
+                .foregroundStyle(Hearth.ember(dark: dark))
+                .padding(.trailing, 10)
+                .accessibilityLabel(state.isSelecting ? "Deselect all" : "Select items")
                 viewToggle(dark: dark)
             }
             .padding(.bottom, 10)
+
+            if state.isSelecting {
+                Text("Click a selected tile or row again to drop just that one.")
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.muted(dark: dark))
+                    .padding(.bottom, 8)
+                    .accessibilityLabel("Click a selected tile or row again to deselect that item")
+            }
 
             if state.isScanPartial {
                 partialBanner(dark: dark)
@@ -64,9 +91,12 @@ struct StorageMapPane: View {
                             nodes: state.displayChildren(of: state.currentURL),
                             nested: state.nested,
                             selected: state.selectedURL,
+                            selectedURLs: state.selectedURLs,
+                            isSelecting: state.isSelecting,
                             parentURL: state.currentURL,
                             childrenOf: { state.displayChildren(of: $0) },
                             onSelect: { state.selectedURL = $0.url },
+                            onToggleSelect: { state.toggleSelection(of: $0) },
                             onNest: { state.nest($0) },
                             onEnter: { state.enter($0) },
                             onCollapse: { state.collapse($0) }
@@ -75,21 +105,17 @@ struct StorageMapPane: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                    InspectBar(
-                        node: state.selectedURL.flatMap { state.node(at: $0) },
-                        dark: dark
-                    )
+                    InspectBar(dark: dark)
                     MapLegendView(dark: dark)
                 } else {
                     StorageListView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    InspectBar(dark: dark)
                 }
             }
         }
         .padding(28)
         .background(Hearth.windowBackground(dark: dark))
-        .navigationTitle(node?.name ?? "Storage")
-        .toolbarBackground(Hearth.windowBackground(dark: dark), for: .windowToolbar)
     }
 
     private func crumbRow(dark: Bool) -> some View {

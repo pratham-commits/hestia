@@ -5,7 +5,7 @@ internal import CoreServices
 internal import Foundation
 internal import Observation
 
-/// Sidebar job. Only storage is implemented in milestone 1.
+/// Sidebar job. Storage map and Applications are live; the rest are placeholders.
 enum JobSection: String, CaseIterable, Identifiable, Sendable {
     case storage
     case applications
@@ -45,7 +45,7 @@ enum JobSection: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this milestone implements the job.
-    var isBuilt: Bool { self == .storage }
+    var isBuilt: Bool { true }
 }
 
 /// Map versus Finder-style list.
@@ -81,6 +81,16 @@ final class AppState {
     var listOpen: Set<URL> = []
     /// Tile or row shown in the inspect bar.
     var selectedURL: URL?
+    /// True while clicks toggle selection instead of nest/expand.
+    var isSelecting = false
+    /// Paths highlighted for a multi-item Trash.
+    var selectedURLs: Set<URL> = []
+    /// Paths waiting on the Trash preview sheet. Nil when the sheet is closed.
+    var trashPreview: [TrashItem] = []
+    /// True while the deletion service is moving files.
+    var trashBusy = false
+    /// Failure copy shown on the preview sheet.
+    var trashError: String?
     /// Increments a few times per second while the scan fills the tree.
     ///
     /// - Complexity: O(1) to read. Views should read this so they refresh
@@ -88,6 +98,8 @@ final class AppState {
     var treeRevision = 0
     /// Folders whose immediate children are being listed right now.
     var listingFolders: Set<URL> = []
+    /// App bundles currently being measured for a real on-disk size.
+    var measuringAppURLs: Set<URL> = []
 
     @ObservationIgnored private var nodes: [URL: FileNode] = [:]
     @ObservationIgnored private var childrenOf: [URL: [URL]] = [:]
@@ -113,6 +125,37 @@ final class AppState {
     @ObservationIgnored private var dirtyTask: Task<Void, Never>?
     /// Highest FSEvents id seen since the last persist.
     @ObservationIgnored private var pendingEventID: UInt64 = 0
+    /// App bundles whose size we already applied this scan.
+    @ObservationIgnored private var measuredAppURLs: Set<URL> = []
+    /// Background bundle-size walk for the Applications job.
+    @ObservationIgnored private var appSizeTask: Task<Void, Never>?
+    /// Large files list from the tree plus a bounded disk walk.
+    var largeFiles: [LargeFile] = []
+    /// True while the Large files walk is running.
+    var isListingLargeFiles = false
+    /// Developer junk rows from known paths and named folders.
+    var developerJunk: [DeveloperJunkHit] = []
+    /// True while the Developer junk walk is running.
+    var isListingDeveloperJunk = false
+    /// Homebrew packages from `brew list`.
+    var homebrewPackages: [HomebrewPackage] = []
+    /// `brew --prefix`.
+    var homebrewPrefix: URL = HomebrewCatalog.defaultPrefix
+    /// Why `brew list` failed, if it did.
+    var homebrewError: String?
+    /// True while `brew list` is running.
+    var isListingHomebrew = false
+    /// Homebrew or Docker command waiting on the preview sheet.
+    var commandPreview: ExternalCommand?
+    /// True while the external command is running.
+    var commandBusy = false
+    /// Failure copy shown on the command sheet.
+    var commandError: String?
+    /// True after the first confirm, before Run.
+    var commandAwaitingSecondConfirm = false
+    @ObservationIgnored private var largeFilesTask: Task<Void, Never>?
+    @ObservationIgnored private var developerJunkTask: Task<Void, Never>?
+    @ObservationIgnored private var homebrewTask: Task<Void, Never>?
 
     /// Folders written during the first scan. For the wait screen.
     var scanFolderCount = 0
@@ -167,12 +210,26 @@ final class AppState {
     /// Immediate children of `url`, size descending.
     func children(of url: URL) -> [FileNode] {
         _ = treeRevision
-        let ids = childrenOf[url] ?? []
+        let ids = childrenOf[storedURL(matching: url) ?? url] ?? []
         return ids.compactMap { nodes[$0] }.sorted { $0.size > $1.size }
     }
 
-    /// Children shown on the map and list. Drops duplicate paths, hidden
-    /// names, and empty Unix plumbing so labels have room.
+    /// Stored URL that is the same path as `url`, if the tree already has it.
+    ///
+    /// `URL(fileURLWithPath:isDirectory:)` adds a trailing slash when the
+    /// folder is missing on disk. Tests and `~/Applications` can then miss
+    /// the node keyed without that slash.
+    private func storedURL(matching url: URL) -> URL? {
+        if nodes[url] != nil || childrenOf[url] != nil { return url }
+        let path = ApplicationCatalog.normalizedPath(url)
+        if let key = nodes.keys.first(where: { ApplicationCatalog.normalizedPath($0) == path }) {
+            return key
+        }
+        return childrenOf.keys.first { ApplicationCatalog.normalizedPath($0) == path }
+    }
+
+    /// Children shown on the map and list, largest first. Drops duplicate
+    /// paths, hidden names, and empty Unix plumbing so labels have room.
     func displayChildren(of url: URL) -> [FileNode] {
         var seenPaths: Set<String> = []
         var seenNames: Set<String> = []
@@ -198,13 +255,15 @@ final class AppState {
             seenNames.insert(node.name)
             kept.append(node)
         }
-        return kept
+        return kept.sorted { $0.size > $1.size }
     }
 
     /// Node stored for `url`, if the scan has produced one.
     func node(at url: URL) -> FileNode? {
         _ = treeRevision
-        return nodes[url]
+        if let node = nodes[url] { return node }
+        guard let key = storedURL(matching: url) else { return nil }
+        return nodes[key]
     }
 
     /// Rechecks Full Disk Access. A grant on this process never turns back off,
@@ -253,8 +312,14 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
+        selectedURLs = []
+        isSelecting = false
         listingFolders = []
         listedFolders = []
+        measuringAppURLs = []
+        measuredAppURLs = []
+        appSizeTask?.cancel()
+        appSizeTask = nil
         loadedCompleteCache = false
         scanFolderCount = 0
         scanProgressPath = ""
@@ -318,6 +383,8 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
+        selectedURLs = []
+        isSelecting = false
         scanPhase = .complete
         loadedCompleteCache = true
         dismissedFDAGate = true
@@ -339,12 +406,491 @@ final class AppState {
         viewMode = mode
         nested = []
         selectedURL = nil
+        if !isSelecting {
+            selectedURLs = []
+        }
+    }
+
+    /// Turns select mode on. Nest and list-expand stay as they are
+    /// until this is on, or the user ⌘-clicks.
+    func beginSelecting() {
+        isSelecting = true
+        if let url = selectedURL {
+            selectedURLs.insert(url)
+        }
+    }
+
+    /// Clears the multi-select set and returns to single-click nest.
+    func leaveSelecting() {
+        isSelecting = false
+        selectedURLs = []
+        selectedURL = nil
+    }
+
+    /// Clears every selected tile or row. An empty set leaves select mode
+    /// so the Select button comes back.
+    func deselectAll() {
+        leaveSelecting()
+    }
+
+    /// Opens a sidebar job. Selection and an open Trash sheet do not follow
+    /// the user into a different pane.
+    func openJob(_ job: JobSection) {
+        if self.job == job { return }
+        cancelTrash()
+        cancelCommand()
+        leaveSelecting()
+        selectedURL = nil
+        self.job = job
+        switch job {
+        case .applications:
+            prepareApplicationsJob()
+        case .leftovers:
+            prepareLeftoversJob()
+        case .largeFiles:
+            prepareLargeFilesJob()
+        case .developer:
+            prepareDeveloperJob()
+        case .homebrew:
+            prepareHomebrewJob()
+        case .plugins:
+            preparePluginsJob()
+        case .storage:
+            break
+        }
+    }
+
+    /// Lists the three Application folders from the existing tree.
+    func prepareApplicationsJob() {
+        for url in ApplicationCatalog.searchRoots() {
+            let uncap = ApplicationCatalog.shouldListEveryChild(of: url)
+            revealImmediateChildren(
+                of: url,
+                prefetchNextLevel: true,
+                force: false,
+                childLimit: uncap ? nil : DirectoryWalk.immediateChildLimit
+            )
+        }
+        ensureAppBundleSizes()
+    }
+
+    /// Re-lists Application folders and remeasures bundles that are still missing.
+    func refreshApplications() {
+        measuredAppURLs = []
+        measuringAppURLs = []
+        appSizeTask?.cancel()
+        appSizeTask = nil
+        for url in ApplicationCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: url,
+                prefetchNextLevel: true,
+                force: true,
+                childLimit: nil
+            )
+            for child in children(of: url) where child.kind == .folder && !ApplicationCatalog.isApplicationBundle(child) {
+                revealImmediateChildren(
+                    of: child.url,
+                    prefetchNextLevel: false,
+                    force: true,
+                    childLimit: nil
+                )
+            }
+        }
+        ensureAppBundleSizes()
+    }
+
+    /// Installed apps from the scan tree, largest first.
+    ///
+    /// - Complexity: O(n) in the number of children of the three
+    ///   Application folders.
+    var installedApps: [InstalledApp] {
+        _ = treeRevision
+        return ApplicationCatalog.apps(childrenOf: { children(of: $0) })
+    }
+
+    /// Whether any Application folder is still listing.
+    var isListingApplications: Bool {
+        ApplicationCatalog.searchRoots().contains { listingFolders.contains($0) }
+    }
+
+    /// Walks `.app` bundles that the main scan stored as 96-byte files, then
+    /// writes the real size into the same size cache the map uses.
+    func ensureAppBundleSizes() {
+        guard appSizeTask == nil else { return }
+        let pending = installedApps.map(\.url).filter { url in
+            !measuredAppURLs.contains(url) && !measuringAppURLs.contains(url)
+        }
+        guard !pending.isEmpty else { return }
+        for url in pending {
+            measuringAppURLs.insert(url)
+        }
+        let generation = scanGeneration
+        appSizeTask = Task { [weak self] in
+            for url in pending {
+                if Task.isCancelled { break }
+                guard let self else { break }
+                if generation != self.scanGeneration { break }
+                if let cache = self.sizeCache,
+                   let row = try? cache.folder(at: url),
+                   row.size > 0 {
+                    self.applyAppBundleSize(url, physical: row.size, logical: row.logicalSize, generation: generation)
+                    continue
+                }
+                let draft = try? await DirectoryWalk.measureBundle(url: url) {
+                    Task.isCancelled
+                }
+                self.applyAppBundleSize(
+                    url,
+                    physical: draft?.size ?? 0,
+                    logical: draft?.logicalSize ?? 0,
+                    generation: generation,
+                    cacheDraft: draft
+                )
+            }
+            self?.appSizeTask = nil
+            self?.ensureAppBundleSizes()
+        }
+    }
+
+    /// Writes a measured bundle size onto the tree node and the size cache.
+    private func applyAppBundleSize(
+        _ url: URL,
+        physical: Int64,
+        logical: Int64,
+        generation: Int,
+        cacheDraft: NodeDraft? = nil
+    ) {
+        guard generation == scanGeneration else { return }
+        measuringAppURLs.remove(url)
+        measuredAppURLs.insert(url)
+        if physical > 0, var node = nodes[url] {
+            node.size = physical
+            node.logicalSize = logical == 0 ? physical : logical
+            node.usesPhysicalSize = true
+            nodes[url] = node
+            publishTree()
+        }
+        if let cache = sizeCache, let draft = cacheDraft {
+            var stored = draft
+            stored.kind = .folder
+            if let row = CachedFolder.fromDraft(stored) {
+                try? cache.upsert(row)
+            }
+        }
+    }
+
+    /// Lists leftover Library folders from the existing tree.
+    func prepareLeftoversJob() {
+        prepareApplicationsJob()
+        for root in LeftoverCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: root.url,
+                prefetchNextLevel: false,
+                force: false,
+                childLimit: nil
+            )
+        }
+    }
+
+    /// Re-lists leftover folders.
+    func refreshLeftovers() {
+        for root in LeftoverCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: root.url,
+                prefetchNextLevel: false,
+                force: true,
+                childLimit: nil
+            )
+        }
+    }
+
+    /// Leftover hits grouped by gone-app bundle ID.
+    ///
+    /// - Complexity: O(n) in the children of the known Library folders.
+    var leftoverGroups: [LeftoverGroup] {
+        _ = treeRevision
+        let installed = Set(installedApps.compactMap(\.bundleIdentifier))
+        return LeftoverCatalog.groups(
+            childrenOf: { children(of: $0) },
+            installedIDs: installed,
+            sizeOf: { sizeOf($0) }
+        )
+    }
+
+    /// Whether any leftover folder is still listing.
+    var isListingLeftovers: Bool {
+        LeftoverCatalog.searchRoots().contains { listingFolders.contains($0.url) }
+    }
+
+    /// Lists Downloads, Shared, and the trash lab, then walks them for 100 MB files.
+    func prepareLargeFilesJob() {
+        for url in LargeFileCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: url,
+                prefetchNextLevel: false,
+                force: false,
+                childLimit: nil
+            )
+        }
+        refreshLargeFiles()
+    }
+
+    /// Rebuilds the Large files list from the tree and a bounded disk walk.
+    func refreshLargeFiles() {
+        largeFilesTask?.cancel()
+        isListingLargeFiles = true
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let roots = LargeFileCatalog.searchRoots()
+        let treeHits = LargeFileCatalog.files(
+            roots: roots,
+            childrenOf: { children(of: $0) },
+            home: home
+        )
+        largeFiles = LargeFileCatalog.ranked(treeHits)
+        largeFilesTask = Task.detached { [weak self] in
+            let disk = LargeFileCatalog.filesOnDisk(roots: roots, home: home)
+            await self?.applyLargeFiles(disk)
+        }
+    }
+
+    /// Merges a disk walk into the Large files list.
+    private func applyLargeFiles(_ disk: [LargeFile]) {
+        largeFiles = LargeFileCatalog.ranked(largeFiles + disk)
+        isListingLargeFiles = false
+    }
+
+    /// Lists known developer paths and walks the lab plus `~/prods` for named junk.
+    func prepareDeveloperJob() {
+        for url in DeveloperJunkCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: url,
+                prefetchNextLevel: false,
+                force: false,
+                childLimit: nil,
+                includeHidden: DeveloperJunkCatalog.shouldListHidden(of: url)
+            )
+        }
+        refreshDeveloperJunk()
+    }
+
+    /// Rebuilds the Developer junk list.
+    func refreshDeveloperJunk() {
+        developerJunkTask?.cancel()
+        isListingDeveloperJunk = true
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let treeHits = DeveloperJunkCatalog.hits(
+            childrenOf: { children(of: $0) },
+            sizeOf: { sizeOf($0) },
+            exists: { FileManager.default.fileExists(atPath: $0.path) },
+            home: home
+        )
+        developerJunk = treeHits
+        developerJunkTask = Task.detached { [weak self] in
+            let disk = DeveloperJunkCatalog.hitsOnDisk(home: home)
+            await self?.applyDeveloperJunk(disk)
+        }
+    }
+
+    /// Merges a disk walk into the Developer junk list.
+    private func applyDeveloperJunk(_ disk: [DeveloperJunkHit]) {
+        var merged = developerJunk
+        var seen = Set(merged.map { ApplicationCatalog.normalizedPath($0.url) })
+        for hit in disk {
+            let path = ApplicationCatalog.normalizedPath(hit.url)
+            if seen.contains(path) { continue }
+            seen.insert(path)
+            merged.append(hit)
+        }
+        developerJunk = merged.sorted { lhs, rhs in
+            if lhs.size != rhs.size { return lhs.size > rhs.size }
+            return lhs.url.path < rhs.url.path
+        }
+        isListingDeveloperJunk = false
+    }
+
+    /// Reads `brew list`. Does not uninstall.
+    func prepareHomebrewJob() {
+        refreshHomebrew()
+    }
+
+    /// Reloads formulae and casks from Homebrew.
+    func refreshHomebrew() {
+        homebrewTask?.cancel()
+        isListingHomebrew = true
+        homebrewError = nil
+        homebrewTask = Task.detached { [weak self] in
+            let loaded = HomebrewCatalog.loadFromBrew()
+            await self?.applyHomebrew(loaded)
+        }
+    }
+
+    /// Applies a `brew list` result on the main actor.
+    private func applyHomebrew(
+        _ loaded: (packages: [HomebrewPackage], prefix: URL, error: String?)
+    ) {
+        homebrewPackages = loaded.packages.map { package in
+            var next = package
+            next.size = sizeOf(
+                HomebrewCatalog.installURL(
+                    kind: package.kind,
+                    name: package.name,
+                    prefix: loaded.prefix
+                )
+            )
+            return next
+        }
+        homebrewPrefix = loaded.prefix
+        homebrewError = loaded.error
+        isListingHomebrew = false
+    }
+
+    /// Lists user-domain plugin folders.
+    func preparePluginsJob() {
+        prepareApplicationsJob()
+        for root in PluginCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: root.url,
+                prefetchNextLevel: false,
+                force: false,
+                childLimit: nil
+            )
+        }
+    }
+
+    /// Re-lists plugin folders.
+    func refreshPlugins() {
+        for root in PluginCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: root.url,
+                prefetchNextLevel: false,
+                force: true,
+                childLimit: nil
+            )
+        }
+    }
+
+    /// Named user-domain plugins from the scan tree.
+    ///
+    /// - Complexity: O(n) in the children of the user plugin folders.
+    var pluginItems: [PluginItem] {
+        _ = treeRevision
+        let installed = Set(installedApps.compactMap(\.bundleIdentifier))
+        return PluginCatalog.items(
+            childrenOf: { children(of: $0) },
+            installedIDs: installed,
+            sizeOf: { sizeOf($0) }
+        )
+    }
+
+    /// Whether any plugin folder is still listing.
+    var isListingPlugins: Bool {
+        PluginCatalog.searchRoots().contains { listingFolders.contains($0.url) }
+    }
+
+    /// Size from the tree node or the size cache.
+    func sizeOf(_ url: URL) -> Int64 {
+        if let node = node(at: url), node.size > 0 { return node.size }
+        if let row = try? sizeCache?.folder(at: url), row.size > 0 { return row.size }
+        return 0
+    }
+
+    /// Node for a job row. Inserts a placeholder when the map has not listed it.
+    func jobNode(url: URL, size: Int64, kind: NodeKind) -> FileNode {
+        if let existing = node(at: url) { return existing }
+        let made = FileNode.jobItem(url: url, size: size, kind: kind)
+        nodes[url] = made
+        return made
+    }
+
+    /// Opens the Homebrew / Docker command sheet. Not Trash.
+    func beginCommand(_ command: ExternalCommand) {
+        commandError = nil
+        commandBusy = false
+        commandAwaitingSecondConfirm = false
+        commandPreview = command
+    }
+
+    /// Closes the command sheet without running anything.
+    func cancelCommand() {
+        commandPreview = nil
+        commandBusy = false
+        commandError = nil
+        commandAwaitingSecondConfirm = false
+    }
+
+    /// First confirm: show the second warning. Does not run the command.
+    func requestCommandRun() {
+        guard commandPreview != nil, !commandBusy else { return }
+        commandAwaitingSecondConfirm = true
+        commandError = nil
+    }
+
+    /// Second confirm: run the allowed command through DeletionService.
+    func confirmCommandRun() {
+        guard let command = commandPreview, !commandBusy else { return }
+        commandBusy = true
+        commandError = nil
+        Task { @MainActor in
+            do {
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try DeletionService.runExternal(command)
+                }.value
+                commandPreview = nil
+                commandBusy = false
+                commandAwaitingSecondConfirm = false
+            } catch let refusal as ExternalRefusal {
+                commandBusy = false
+                commandError = commandMessage(refusal)
+            } catch {
+                commandBusy = false
+                commandError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Copy for a refused external command.
+    private func commandMessage(_ refusal: ExternalRefusal) -> String {
+        switch refusal {
+        case .invalidName(let name):
+            return "\(name) is not a package name Hestia will pass to brew."
+        case .missingTool(let tool):
+            return "\(tool) is not installed."
+        case .failed(let message):
+            return message
+        }
+    }
+
+    /// Adds or removes `node` from the Trash selection. Does not nest.
+    /// Clicking an already-selected item drops only that item.
+    func toggleSelection(of node: FileNode) {
+        if selectedURLs.contains(node.url) {
+            selectedURLs.remove(node.url)
+            if selectedURL == node.url {
+                selectedURL = selectedURLs.first
+            }
+            if selectedURLs.isEmpty {
+                isSelecting = false
+                selectedURL = nil
+            }
+        } else {
+            selectedURLs.insert(node.url)
+            selectedURL = node.url
+        }
+    }
+
+    /// Nodes currently in the multi-select set, size descending.
+    var selectedNodes: [FileNode] {
+        _ = treeRevision
+        return selectedURLs.compactMap { nodes[$0] }.sorted { $0.size > $1.size }
     }
 
     /// Nests children inside the tile. Does not navigate.
     func nest(_ node: FileNode) {
         remember(node)
         selectedURL = node.url
+        if !isSelecting {
+            selectedURLs = [node.url]
+        }
         guard node.isDirectory else { return }
         nested.insert(node.url)
         revealImmediateChildren(of: node.url, prefetchNextLevel: true)
@@ -369,6 +915,7 @@ final class AppState {
             nested = []
             listOpen = []
             selectedURL = nil
+            selectedURLs = []
             return
         }
         guard let node = nodes[url], node.isDirectory else { return }
@@ -376,7 +923,152 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
+        selectedURLs = []
         revealImmediateChildren(of: url, prefetchNextLevel: true)
+    }
+
+    /// Whether the inspect bar may offer Move to Trash for `node`.
+    func canTrash(_ node: FileNode) -> Bool {
+        if node.isRollup { return false }
+        if node.kind == .volume { return false }
+        if node.url == HestiaURLs.volumes { return false }
+        if ProtectedPaths.isProtected(node.url) { return false }
+        return FileManager.default.fileExists(atPath: node.url.path)
+    }
+
+    /// Opens the preview sheet for one selected node.
+    func beginTrash(of node: FileNode) {
+        beginTrash(of: [node])
+    }
+
+    /// Opens the preview sheet for every trashable node in `nodes`.
+    /// Protected paths stay out of the list — the denylist still blocks them.
+    func beginTrash(of nodes: [FileNode]) {
+        let items = nodes.filter { canTrash($0) }.map { node in
+            TrashItem(url: node.url, name: node.name, size: node.size, why: trashWhy(for: node.url))
+        }
+        guard !items.isEmpty else { return }
+        trashError = nil
+        trashBusy = false
+        trashPreview = items
+    }
+
+    /// Why this path is on the Trash sheet for the current job.
+    private func trashWhy(for url: URL) -> String {
+        switch job {
+        case .applications:
+            return "Selected in Applications"
+        case .storage:
+            return viewMode == .list ? "Selected in the list" : "Selected on the storage map"
+        case .leftovers:
+            return leftoverGroups.flatMap(\.hits).first { $0.url == url }?.whyLine
+                ?? "bundle ID equals this folder or file name · app not installed"
+        case .largeFiles:
+            return "100 MB or larger"
+        case .developer:
+            return developerJunk.first { $0.url == url }?.whyLine ?? "named developer folder"
+        case .plugins:
+            return pluginItems.first { $0.url == url }?.whyLine ?? "User-domain plugin or service"
+        case .homebrew:
+            return "Selected"
+        }
+    }
+
+    /// Closes the preview without moving anything.
+    func cancelTrash() {
+        trashPreview = []
+        trashBusy = false
+        trashError = nil
+    }
+
+    /// Re-checks the denylist, then moves the checked paths to Trash.
+    func confirmTrash(urls: [URL]) {
+        guard !trashBusy else { return }
+        let unique = urls
+        guard !unique.isEmpty else { return }
+        trashBusy = true
+        trashError = nil
+        Task { @MainActor in
+            do {
+                let moved = try await Task.detached(priority: .userInitiated) {
+                    try DeletionService.trash(unique)
+                }.value
+                for url in moved {
+                    dropTrashed(url)
+                }
+                leaveSelecting()
+                trashPreview = []
+                trashBusy = false
+            } catch let refusal as DeletionRefusal {
+                trashBusy = false
+                trashError = trashMessage(refusal)
+            } catch {
+                trashBusy = false
+                trashError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Copy for a refused Trash request.
+    private func trashMessage(_ refusal: DeletionRefusal) -> String {
+        switch refusal {
+        case .protected(_, let reason):
+            return reason
+        case .missing(let url):
+            return "\(url.lastPathComponent) is already gone."
+        case .failed(let url, let message):
+            return "Could not move \(url.lastPathComponent) to Trash. \(message)"
+        }
+    }
+
+    /// Drops a trashed path from the in-memory map and subtracts its size.
+    /// Does not walk the disk again.
+    private func dropTrashed(_ url: URL) {
+        let size = nodes[url]?.size ?? 0
+        let parentURL = storedParent(of: url)
+        var ancestor = parentURL
+        while let parent = ancestor, parent != HestiaURLs.volumes {
+            if var node = nodes[parent] {
+                node.size = max(0, node.size - size)
+                node.logicalSize = max(0, node.logicalSize - size)
+                nodes[parent] = node
+            }
+            ancestor = storedParent(of: parent)
+        }
+        let wasCurrent = currentURL == url || isUnder(currentURL, parent: url)
+        largeFiles.removeAll { $0.url == url }
+        developerJunk.removeAll { $0.url == url }
+        removeSubtree(url)
+        nested.remove(url)
+        nested = nested.filter { !isUnder($0, parent: url) }
+        listOpen.remove(url)
+        listOpen = listOpen.filter { !isUnder($0, parent: url) }
+        if selectedURL == url || (selectedURL.map { isUnder($0, parent: url) } ?? false) {
+            selectedURL = nil
+        }
+        selectedURLs = selectedURLs.filter { $0 != url && !isUnder($0, parent: url) }
+        if wasCurrent, let up = parentURL {
+            enter(up)
+        }
+        publishTree()
+    }
+
+    /// Removes `url` and every stored child under it.
+    private func removeSubtree(_ url: URL) {
+        if nodes[url]?.kind == .volume { return }
+        if url == HestiaURLs.volumes { return }
+        let path = url.path
+        let gone = nodes.keys.filter { $0 == url || $0.path.hasPrefix(path + "/") }
+        for child in gone {
+            nodes.removeValue(forKey: child)
+            childrenOf.removeValue(forKey: child)
+        }
+        for (parent, kids) in childrenOf {
+            let trimmed = kids.filter { $0 != url && !$0.path.hasPrefix(path + "/") }
+            if trimmed.count != kids.count {
+                childrenOf[parent] = trimmed
+            }
+        }
     }
 
     /// Remeasures the open folder, then relists it.
@@ -510,7 +1202,9 @@ final class AppState {
     private func revealImmediateChildren(
         of url: URL,
         prefetchNextLevel: Bool,
-        force: Bool = false
+        force: Bool = false,
+        childLimit: Int? = DirectoryWalk.immediateChildLimit,
+        includeHidden: Bool = false
     ) {
         if url == HestiaURLs.volumes { return }
         if !force, listedFolders.contains(url) {
@@ -523,8 +1217,20 @@ final class AppState {
         publishTree()
         let generation = scanGeneration
         let shouldPrefetch = prefetchNextLevel
+        let limit = childLimit
+        let hidden = includeHidden
         Task.detached(priority: .userInitiated) { [weak self] in
-            let listing = DirectoryWalk.listImmediate(url: url)
+            let listing = DirectoryWalk.listImmediate(
+                url: url,
+                childLimit: limit,
+                includeHidden: hidden
+            )
+            if let self, let cache = await self.sizeCache {
+                let kind = await self.nodes[url]?.kind
+                if kind == .folder {
+                    await self.remeasureOneLevel(url, cache: cache)
+                }
+            }
             let overlay = await self?.overlayCacheSizes(listing) ?? listing
             await self?.applyListing(overlay, parent: url, generation: generation, prefetchNextLevel: shouldPrefetch)
         }
@@ -536,7 +1242,8 @@ final class AppState {
         var nodes: [NodeDraft] = []
         for draft in listing.nodes {
             var next = draft
-            if next.kind != .file, let row = try? cache.folder(at: next.url) {
+            let isApp = ApplicationCatalog.isApplicationBundle(next.url)
+            if next.kind != .file || isApp, let row = try? cache.folder(at: next.url) {
                 next.size = row.size
                 next.logicalSize = row.logicalSize
                 next.usesPhysical = true
@@ -554,21 +1261,60 @@ final class AppState {
         prefetchNextLevel: Bool
     ) {
         guard generation == scanGeneration else { return }
+        var listedURLs: [URL] = []
         for draft in listing.nodes {
             upsert(makeFileNode(from: draft), parent: draft.parentURL ?? parent, publishes: false)
+            listedURLs.append(draft.url)
         }
         if !listing.overflow.isEmpty {
             let leftovers = listing.overflow.map { makeFileNode(from: $0) }
             let rollup = FileNode.makeRollup(named: "other", parent: parent, nodes: leftovers)
             remember(rollup)
             upsert(rollup, parent: parent, publishes: false)
+            listedURLs.append(rollup.url)
         }
+        replaceListedChildren(of: parent, keeping: listedURLs)
+        syncListedFolderSize(of: parent)
         listedFolders.insert(parent)
         listingFolders.remove(parent)
         publishTree()
         if prefetchNextLevel {
             prefetchChildFolders(of: parent)
         }
+        if job == .applications, ApplicationCatalog.shouldListEveryChild(of: parent) {
+            ensureAppBundleSizes()
+        }
+    }
+
+    /// Drops children that the latest listing did not return, such as a folder
+    /// that was deleted while the cache still remembered it.
+    private func replaceListedChildren(of parent: URL, keeping urls: [URL]) {
+        let keep = Set(urls)
+        for url in childrenOf[parent] ?? [] where !keep.contains(url) {
+            if url == parent { continue }
+            if nodes[url]?.kind == .volume { continue }
+            removeSubtree(url)
+        }
+        childrenOf[parent] = urls
+    }
+
+    /// Sets a folder's size after a listing. Prefer the cache row written by
+    /// `remeasureOneLevel` — listings skip dot-folders such as `.next`, so
+    /// summing only visible tiles would shrink a folder that still holds them.
+    /// Volume tiles stay on `statfs`.
+    private func syncListedFolderSize(of url: URL) {
+        guard var node = nodes[url], node.kind != .volume, url != HestiaURLs.volumes else { return }
+        if volumes.contains(where: { $0.url == url }) { return }
+        if let cached = try? sizeCache?.folder(at: url), cached.size > 0 {
+            node.size = cached.size
+            node.logicalSize = cached.logicalSize
+            nodes[url] = node
+            return
+        }
+        let kids = children(of: url)
+        node.size = kids.reduce(Int64(0)) { $0 + $1.size }
+        node.logicalSize = kids.reduce(Int64(0)) { $0 + $1.logicalSize }
+        nodes[url] = node
     }
 
     /// Lists each visible child folder once, without going deeper.
@@ -578,7 +1324,12 @@ final class AppState {
             if listedFolders.contains(folder.url) || listingFolders.contains(folder.url) {
                 continue
             }
-            revealImmediateChildren(of: folder.url, prefetchNextLevel: false)
+            let uncap = ApplicationCatalog.shouldListEveryChild(of: folder.url)
+            revealImmediateChildren(
+                of: folder.url,
+                prefetchNextLevel: false,
+                childLimit: uncap ? nil : DirectoryWalk.immediateChildLimit
+            )
         }
     }
 
@@ -613,6 +1364,9 @@ final class AppState {
 
     /// Inserts or updates `node` under `parent`.
     private func upsert(_ node: FileNode, parent: URL?, publishes: Bool = true) {
+        if let old = nodes[node.url], old.kind == .volume, node.kind != .volume {
+            return
+        }
         var stored = node
         if let old = nodes[node.url] {
             if stored.size == 0, old.size > 0 { stored.size = old.size }
@@ -820,19 +1574,20 @@ final class AppState {
             await remeasureOneLevel(url, cache: cache)
         }
         let newSize = (try? cache.folder(at: url))?.size ?? 0
+        let newLogical = (try? cache.folder(at: url))?.logicalSize ?? newSize
+        if var node = nodes[url], node.kind != .volume {
+            node.size = newSize
+            node.logicalSize = newLogical
+            nodes[url] = node
+        }
         await bubble(from: url, delta: newSize - old, cache: cache)
         if listedFolders.contains(url) || nested.contains(url) || url == currentURL {
             listedFolders.remove(url)
             revealImmediateChildren(of: url, prefetchNextLevel: false, force: true)
-        } else if var node = nodes[url], node.kind != .volume {
-            node.size = newSize
-            node.logicalSize = (try? cache.folder(at: url))?.logicalSize ?? node.logicalSize
-            nodes[url] = node
-            if let parent = storedParent(of: url),
-               nested.contains(parent) || listedFolders.contains(parent) || parent == currentURL {
-                listedFolders.remove(parent)
-                revealImmediateChildren(of: parent, prefetchNextLevel: false, force: true)
-            }
+        } else if let parent = storedParent(of: url),
+                  nested.contains(parent) || listedFolders.contains(parent) || parent == currentURL {
+            listedFolders.remove(parent)
+            revealImmediateChildren(of: parent, prefetchNextLevel: false, force: true)
         }
     }
 
@@ -852,7 +1607,9 @@ final class AppState {
         }
         var physical = snap.filesPhysical
         var logical = snap.filesLogical
+        var live = Set(snap.directories.map { $0.standardizedFileURL.path })
         for dir in snap.directories {
+            live.insert(FileIdentity.path(fromFSEvents: dir.path))
             if let row = try? cache.folder(at: dir) {
                 physical += row.size
                 logical += row.logicalSize
@@ -862,6 +1619,14 @@ final class AppState {
                     physical += row.size
                     logical += row.logicalSize
                 }
+            }
+        }
+        if let identity = FileIdentity.record(for: url),
+           let cachedKids = try? cache.children(of: identity) {
+            for row in cachedKids {
+                let path = FileIdentity.path(fromFSEvents: row.path)
+                if live.contains(path) { continue }
+                try? cache.deleteTree(at: row.path)
             }
         }
         guard let identity = FileIdentity.record(for: url) else { return }

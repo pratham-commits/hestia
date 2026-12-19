@@ -1,0 +1,1142 @@
+// Command-line checks for leftover, large-file, developer-junk, Homebrew,
+// and plugin catalogs. Run with scripts/test-jobs.sh.
+
+internal import Foundation
+
+@main
+enum JobCatalogTests {
+    static let home = URL(fileURLWithPath: "/Users/test-home", isDirectory: true)
+
+    static func main() {
+        var failed = 0
+        failed += check("bundle ID folder is a leftover", leftoverBundleIDFolder())
+        failed += check("plist suffix is a leftover", leftoverPlist())
+        failed += check("display-name folder is not a leftover", leftoverSkipsDisplayName())
+        failed += check("installed bundle ID is not a leftover", leftoverSkipsInstalled())
+        failed += check("Apple bundle ID is not a leftover", leftoverSkipsApple())
+        failed += check("Apple group container is not a leftover", leftoverSkipsAppleGroup())
+        failed += check("Apple team-prefixed container is not a leftover", leftoverSkipsAppleTeam())
+        failed += check("groups.com.apple is not a leftover", leftoverSkipsGroupsApple())
+        failed += check("group prefix of an installed app is not a leftover", leftoverSkipsInstalledGroup())
+        failed += check("group prefix of a gone app is a leftover", leftoverGoneGroup())
+        failed += check("Preferences.app is not a bundle ID", leftoverSkipsPreferencesApp())
+        failed += check("notion.id looks like a bundle ID", leftoverAllowsNotionID())
+        failed += check("com.foo.app looks like a bundle ID", leftoverAllowsThreePartApp())
+        failed += check("ByHost UUID is a known path", leftoverByHost())
+        failed += check("team-prefixed container is a known path", leftoverTeamPrefix())
+        failed += check("LaunchAgent Label is a leftover", leftoverLaunchAgent())
+        failed += check("leftover why-line names the rule", leftoverWhy())
+        failed += check("lab leftover folder is a search root", leftoverLabRoot())
+        failed += check("large files keep 100 MB and drop smaller", largeFilesFloor())
+        failed += check("large files skip Documents", largeFilesSkipDocuments())
+        failed += check("developer junk matches node_modules", developerJunkNamed())
+        failed += check("developer junk skips a source folder", developerJunkSkipsSource())
+        failed += check("brew list parses tokens", brewTokens())
+        failed += check("brew rejects a shell-y name", brewRejectsUnsafe())
+        failed += check("plugin LaunchAgent uses Label", pluginLaunchAgent())
+        failed += check("plugin skips Apple IDs", pluginSkipsApple())
+        failed += check("leftover matching filters by id and path", leftoverMatching())
+        failed += check("leftover empty query returns all", leftoverEmptyQuery())
+        failed += check("leftover skips a rollup", leftoverSkipsRollup())
+        failed += check("leftover skips a protected path", leftoverSkipsProtected())
+        failed += check("leftover savedState suffix", leftoverSavedState())
+        failed += check("leftover log suffix", leftoverLog())
+        failed += check("leftover groups largest first", leftoverGroupsBySize())
+        failed += check("leftover groups many unique IDs", leftoverScaleManyIDs())
+        failed += check("leftover one ID many hits", leftoverManyHitsOneID())
+        failed += check("leftover lists every child of a search root", leftoverUncapsRoots())
+        failed += check("leftover rejects empty bundle parts", leftoverRejectsEmptyParts())
+        failed += check("leftover rejects numeric IDs", leftoverRejectsNumericID())
+        failed += check("leftover rejects file.png", leftoverRejectsPNG())
+        failed += check("leftover ByHost without UUID is not a hit", leftoverByHostNeedsUUID())
+        failed += check("leftover installed suffix is not a leftover", leftoverInstalledSuffix())
+        failed += check("large files include the 100 MB floor", largeFilesExactFloor())
+        failed += check("large files drop just under the floor", largeFilesJustUnderFloor())
+        failed += check("large files skip Library", largeFilesSkipLibrary())
+        failed += check("large files skip Desktop Movies Music", largeFilesSkipProtectedFolders())
+        failed += check("large files skip node_modules", largeFilesSkipJunkFolder())
+        failed += check("large files skip a .app bundle", largeFilesSkipAppBundle())
+        failed += check("large files matching filters by name", largeFilesMatching())
+        failed += check("large files cap at 200", largeFilesScaleCap())
+        failed += check("large files merge duplicate paths", largeFilesMergeDuplicates())
+        failed += check("large files skip a rollup", largeFilesSkipRollup())
+        failed += check("large files uncap lab children", largeFilesUncapLab())
+        failed += check("developer junk matches every curated name", developerJunkAllNames())
+        failed += check("developer junk known pip path", developerJunkKnownPath())
+        failed += check("developer junk grouping order", developerJunkGrouped())
+        failed += check("developer junk matching", developerJunkMatching())
+        failed += check("developer junk skips protected", developerJunkSkipsProtected())
+        failed += check("developer junk skips rollup", developerJunkSkipsRollup())
+        failed += check("developer junk title includes parent", developerJunkTitle())
+        failed += check("developer junk scale many folders", developerJunkScale())
+        failed += check("developer junk lists hidden lab children", developerJunkListsHidden())
+        failed += check("brew empty list", brewEmpty())
+        failed += check("brew matching is case insensitive", brewMatching())
+        failed += check("brew grouped formulae then casks", brewGrouped())
+        failed += check("brew ranks by size within a kind", brewSizeRank())
+        failed += check("brew drops empty and flag tokens", brewDropsBadTokens())
+        failed += check("brew allows scoped package names", brewAllowsScopedName())
+        failed += check("brew tokens skip blank lines", brewTokensSkipBlanks())
+        failed += check("brew install URL cellar vs caskroom", brewInstallURL())
+        failed += check("brew load reports missing tool", brewMissingTool())
+        failed += check("brew load uses injected run", brewLoadInjected())
+        failed += check("plugin Quick Look uses bundle ID", pluginQuickLook())
+        failed += check("plugin filename fallback", pluginFilenameFallback())
+        failed += check("plugin skips a nameless file", pluginSkipsNameless())
+        failed += check("plugin matching", pluginMatching())
+        failed += check("plugin grouped kinds", pluginGrouped())
+        failed += check("plugin marks installed apps", pluginInstalledFlag())
+        failed += check("plugin lab LaunchAgents is a search root", pluginLabRoot())
+        failed += check("plugin scale many agents", pluginScale())
+        failed += check("plugin skips a rollup", pluginSkipsRollup())
+        if failed == 0 {
+            fputs("job catalog tests passed\n", stdout)
+            exit(0)
+        } else {
+            fputs("job catalog tests failed: \(failed)\n", stderr)
+            exit(1)
+        }
+    }
+
+    static func check(_ name: String, _ ok: Bool) -> Int {
+        fputs((ok ? "ok  " : "FAIL  ") + name + "\n", ok ? stdout : stderr)
+        return ok ? 0 : 1
+    }
+
+    static func leftoverBundleIDFolder() -> Bool {
+        let support = library("Application Support")
+        let node = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.map(\.bundleID) == ["com.gone.app"]
+            && groups.first?.hits.first?.rule == .bundleIDEqualsName
+    }
+
+    static func leftoverPlist() -> Bool {
+        let prefs = library("Preferences")
+        let node = leaf(
+            "com.gone.app.plist",
+            prefs.appendingPathComponent("com.gone.app.plist"),
+            120,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(prefs, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.hits.first?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverSkipsDisplayName() -> Bool {
+        let support = library("Application Support")
+        let node = leaf("discord", support.appendingPathComponent("discord"), 12_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverSkipsInstalled() -> Bool {
+        let support = library("Application Support")
+        let node = leaf("com.still.app", support.appendingPathComponent("com.still.app"), 4_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [node]),
+            installedIDs: ["com.still.app"],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverSkipsApple() -> Bool {
+        let prefs = library("Preferences")
+        let node = leaf(
+            "com.apple.Safari.plist",
+            prefs.appendingPathComponent("com.apple.Safari.plist"),
+            80,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(prefs, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverSkipsAppleGroup() -> Bool {
+        let containers = library("Group Containers")
+        let node = leaf(
+            "group.com.apple.screencapture",
+            containers.appendingPathComponent("group.com.apple.screencapture"),
+            2_000,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(containers, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverSkipsAppleTeam() -> Bool {
+        let containers = library("Group Containers")
+        let node = leaf(
+            "74J34U3R6X.com.apple.iWork",
+            containers.appendingPathComponent("74J34U3R6X.com.apple.iWork"),
+            9_000,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(containers, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverSkipsGroupsApple() -> Bool {
+        let containers = library("Group Containers")
+        let node = leaf(
+            "groups.com.apple.podcasts",
+            containers.appendingPathComponent("groups.com.apple.podcasts"),
+            800,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(containers, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverSkipsInstalledGroup() -> Bool {
+        let containers = library("Group Containers")
+        let node = leaf(
+            "group.net.whatsapp.WhatsApp.shared",
+            containers.appendingPathComponent("group.net.whatsapp.WhatsApp.shared"),
+            6_000,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(containers, [node]),
+            installedIDs: ["net.whatsapp.WhatsApp"],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverGoneGroup() -> Bool {
+        let containers = library("Group Containers")
+        let node = leaf(
+            "group.com.gone.app",
+            containers.appendingPathComponent("group.com.gone.app"),
+            3_000,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(containers, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverSkipsPreferencesApp() -> Bool {
+        !LeftoverCatalog.looksLikeBundleID("Preferences.app")
+    }
+
+    static func leftoverAllowsNotionID() -> Bool {
+        LeftoverCatalog.looksLikeBundleID("notion.id")
+    }
+
+    static func leftoverAllowsThreePartApp() -> Bool {
+        LeftoverCatalog.looksLikeBundleID("com.foo.app")
+    }
+
+    static func leftoverByHost() -> Bool {
+        let byHost = library("Preferences").appendingPathComponent("ByHost", isDirectory: true)
+        let node = leaf(
+            "com.gone.app.A1B2C3D4-E5F6-7890-ABCD-EF1234567890.plist",
+            byHost.appendingPathComponent("com.gone.app.A1B2C3D4-E5F6-7890-ABCD-EF1234567890.plist"),
+            40,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(byHost, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.hits.first?.bundleID == "com.gone.app"
+            && groups.first?.hits.first?.rule == .knownPath
+    }
+
+    static func leftoverTeamPrefix() -> Bool {
+        let containers = library("Group Containers")
+        let node = leaf(
+            "ABCD1234XY.com.gone.app",
+            containers.appendingPathComponent("ABCD1234XY.com.gone.app"),
+            2_000,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(containers, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.hits.first?.bundleID == "com.gone.app"
+            && groups.first?.hits.first?.rule == .knownPath
+    }
+
+    static func leftoverLaunchAgent() -> Bool {
+        let agents = library("LaunchAgents")
+        let node = leaf(
+            "helper.plist",
+            agents.appendingPathComponent("helper.plist"),
+            80,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(agents, [node]),
+            installedIDs: [],
+            launchLabel: { _ in "com.gone.app" },
+            home: home
+        )
+        return groups.first?.hits.first?.bundleID == "com.gone.app"
+            && groups.first?.hits.first?.rule == .knownPath
+    }
+
+    static func leftoverLabRoot() -> Bool {
+        let lab = URL(fileURLWithPath: "/tmp/hestia-trash-lab", isDirectory: true)
+        let support = lab.appendingPathComponent("Library/Application Support", isDirectory: true)
+        return LeftoverCatalog.searchRoots(home: home, lab: lab).contains {
+            ApplicationCatalog.normalizedPath($0.url) == ApplicationCatalog.normalizedPath(support)
+        }
+    }
+
+    static func leftoverWhy() -> Bool {
+        let support = library("Application Support")
+        let node = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.hits.first?.whyLine
+            == "bundle ID equals this folder or file name · app not installed"
+    }
+
+    static func largeFilesFloor() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let big = leaf("clip.mov", downloads.appendingPathComponent("clip.mov"), 150_000_000, .file)
+        let small = leaf("note.txt", downloads.appendingPathComponent("note.txt"), 12_000, .file)
+        let files = LargeFileCatalog.files(
+            roots: [downloads],
+            childrenOf: { _ in [big, small] },
+            home: home
+        )
+        return files.map(\.url.lastPathComponent) == ["clip.mov"]
+            && LargeFileCatalog.sizeFloor == 100_000_000
+    }
+
+    static func largeFilesSkipDocuments() -> Bool {
+        let documents = home.appendingPathComponent("Documents", isDirectory: true)
+        let big = leaf("film.mov", documents.appendingPathComponent("film.mov"), 400_000_000, .file)
+        let files = LargeFileCatalog.files(
+            roots: [documents],
+            childrenOf: { _ in [big] },
+            home: home
+        )
+        return files.isEmpty
+    }
+
+    static func developerJunkNamed() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let junk = leaf("node_modules", lab.appendingPathComponent("node_modules"), 80_000_000, .folder)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [junk]),
+            sizeOf: { _ in 80_000_000 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return hits.count == 1 && hits[0].rule == .namedFolder
+    }
+
+    static func developerJunkSkipsSource() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let src = leaf("Sources", lab.appendingPathComponent("Sources"), 40_000, .folder)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [src]),
+            sizeOf: { _ in 40_000 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return hits.isEmpty
+    }
+
+    static func brewTokens() -> Bool {
+        let packages = HomebrewCatalog.packages(
+            formulae: HomebrewCatalog.tokens(from: "node\nwget\n"),
+            casks: ["ngrok"]
+        )
+        return packages.map(\.name) == ["node", "wget", "ngrok"]
+    }
+
+    static func brewRejectsUnsafe() -> Bool {
+        HomebrewCatalog.packages(formulae: ["node; rm -rf /"], casks: []).isEmpty
+            && !ExternalCommand.isSafePackageName("--zap")
+    }
+
+    static func pluginLaunchAgent() -> Bool {
+        let agents = library("LaunchAgents")
+        let node = leaf(
+            "com.gone.app.plist",
+            agents.appendingPathComponent("com.gone.app.plist"),
+            80,
+            .file
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, [node]),
+            installedIDs: [],
+            launchLabel: { _ in "com.gone.app" },
+            home: home
+        )
+        return items.first?.identifier == "com.gone.app"
+            && items.first?.whyLine.contains("Label equals bundle ID") == true
+    }
+
+    static func pluginSkipsApple() -> Bool {
+        let agents = library("LaunchAgents")
+        let node = leaf(
+            "com.apple.example.plist",
+            agents.appendingPathComponent("com.apple.example.plist"),
+            80,
+            .file
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, [node]),
+            installedIDs: [],
+            launchLabel: { _ in "com.apple.example" },
+            home: home
+        )
+        return items.isEmpty
+    }
+
+    static func leftoverMatching() -> Bool {
+        let support = library("Application Support")
+        let gone = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let other = leaf("org.other.app", support.appendingPathComponent("org.other.app"), 3_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [gone, other]),
+            installedIDs: [],
+            home: home
+        )
+        let byID = LeftoverCatalog.matching(groups, query: "gone")
+        let byPath = LeftoverCatalog.matching(groups, query: "org.other")
+        return byID.map(\.bundleID) == ["com.gone.app"]
+            && byPath.map(\.bundleID) == ["org.other.app"]
+    }
+
+    static func leftoverEmptyQuery() -> Bool {
+        let support = library("Application Support")
+        let gone = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [gone]),
+            installedIDs: [],
+            home: home
+        )
+        return LeftoverCatalog.matching(groups, query: "   ").count == 1
+    }
+
+    static func leftoverSkipsRollup() -> Bool {
+        let support = library("Application Support")
+        let real = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let rollup = FileNode.makeRollup(named: "other", parent: support, nodes: [real])
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [rollup]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverSkipsProtected() -> Bool {
+        let documents = home.appendingPathComponent("Documents", isDirectory: true)
+        let node = leaf("com.gone.app", documents.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let hit = LeftoverCatalog.match(
+            node: node,
+            kind: .applicationSupport,
+            installedIDs: [],
+            size: 9_000,
+            launchLabel: { _ in nil },
+            home: home
+        )
+        return hit == nil
+    }
+
+    static func leftoverSavedState() -> Bool {
+        let states = library("Saved Application State")
+        let node = leaf(
+            "com.gone.app.savedState",
+            states.appendingPathComponent("com.gone.app.savedState"),
+            400,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(states, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.hits.first?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverLog() -> Bool {
+        let logs = library("Logs")
+        let node = leaf(
+            "com.gone.app.log",
+            logs.appendingPathComponent("com.gone.app.log"),
+            20,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(logs, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.first?.hits.first?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverGroupsBySize() -> Bool {
+        let support = library("Application Support")
+        let small = leaf("com.small.app", support.appendingPathComponent("com.small.app"), 1_000, .folder)
+        let large = leaf("com.large.app", support.appendingPathComponent("com.large.app"), 50_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [small, large]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.map(\.bundleID) == ["com.large.app", "com.small.app"]
+    }
+
+    static func leftoverScaleManyIDs() -> Bool {
+        let support = library("Application Support")
+        let nodes = (0..<120).map { i in
+            let name = String(format: "com.scale.app%03d", i)
+            return leaf(name, support.appendingPathComponent(name), Int64(1_000 + i), .folder)
+        }
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, nodes),
+            installedIDs: [],
+            home: home
+        )
+        return groups.count == 120
+            && groups.first?.bundleID == "com.scale.app119"
+            && groups.last?.bundleID == "com.scale.app000"
+    }
+
+    static func leftoverManyHitsOneID() -> Bool {
+        let support = library("Application Support")
+        let caches = library("Caches")
+        let folder = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let cache = leaf("com.gone.app", caches.appendingPathComponent("com.gone.app"), 2_000, .folder)
+        let map: [String: [FileNode]] = [
+            ApplicationCatalog.normalizedPath(support): [folder],
+            ApplicationCatalog.normalizedPath(caches): [cache],
+        ]
+        let groups = LeftoverCatalog.groups(
+            childrenOf: { url in map[ApplicationCatalog.normalizedPath(url)] ?? [] },
+            installedIDs: [],
+            home: home
+        )
+        return groups.count == 1
+            && groups.first?.hits.count == 2
+            && groups.first?.hits.map(\.size) == [9_000, 2_000]
+    }
+
+    static func leftoverUncapsRoots() -> Bool {
+        let support = library("Application Support")
+        let nested = support.appendingPathComponent("com.gone.app", isDirectory: true)
+        return LeftoverCatalog.shouldListEveryChild(of: support, home: home)
+            && !LeftoverCatalog.shouldListEveryChild(of: nested, home: home)
+    }
+
+    static func leftoverRejectsEmptyParts() -> Bool {
+        !LeftoverCatalog.looksLikeBundleID("com..app")
+            && !LeftoverCatalog.looksLikeBundleID("com.")
+            && !LeftoverCatalog.looksLikeBundleID("app")
+    }
+
+    static func leftoverRejectsNumericID() -> Bool {
+        !LeftoverCatalog.looksLikeBundleID("1.2.3")
+    }
+
+    static func leftoverRejectsPNG() -> Bool {
+        !LeftoverCatalog.looksLikeBundleID("shot.png")
+    }
+
+    static func leftoverByHostNeedsUUID() -> Bool {
+        let byHost = library("Preferences").appendingPathComponent("ByHost", isDirectory: true)
+        let node = leaf(
+            "com.gone.app.not-a-uuid.plist",
+            byHost.appendingPathComponent("com.gone.app.not-a-uuid.plist"),
+            40,
+            .file
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(byHost, [node]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func leftoverInstalledSuffix() -> Bool {
+        let support = library("Application Support")
+        let node = leaf(
+            "com.still.app.helper",
+            support.appendingPathComponent("com.still.app.helper"),
+            4_000,
+            .folder
+        )
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [node]),
+            installedIDs: ["com.still.app"],
+            home: home
+        )
+        return groups.isEmpty
+    }
+
+    static func largeFilesExactFloor() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let exact = leaf("edge.bin", downloads.appendingPathComponent("edge.bin"), 100_000_000, .file)
+        let files = LargeFileCatalog.files(
+            roots: [downloads],
+            childrenOf: { _ in [exact] },
+            home: home
+        )
+        return files.map(\.url.lastPathComponent) == ["edge.bin"]
+    }
+
+    static func largeFilesJustUnderFloor() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let under = leaf("almost.bin", downloads.appendingPathComponent("almost.bin"), 99_999_999, .file)
+        let files = LargeFileCatalog.files(
+            roots: [downloads],
+            childrenOf: { _ in [under] },
+            home: home
+        )
+        return files.isEmpty
+    }
+
+    static func largeFilesSkipLibrary() -> Bool {
+        let library = home.appendingPathComponent("Library", isDirectory: true)
+        return !LargeFileCatalog.shouldDescend(library, home: home)
+            && !LargeFileCatalog.shouldDescend(
+                library.appendingPathComponent("Caches", isDirectory: true),
+                home: home
+            )
+    }
+
+    static func largeFilesSkipProtectedFolders() -> Bool {
+        let desktop = home.appendingPathComponent("Desktop", isDirectory: true)
+        let movies = home.appendingPathComponent("Movies", isDirectory: true)
+        let music = home.appendingPathComponent("Music", isDirectory: true)
+        return !LargeFileCatalog.shouldDescend(desktop, home: home)
+            && !LargeFileCatalog.shouldDescend(movies, home: home)
+            && !LargeFileCatalog.shouldDescend(music, home: home)
+    }
+
+    static func largeFilesSkipJunkFolder() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let modules = downloads.appendingPathComponent("node_modules", isDirectory: true)
+        return !LargeFileCatalog.shouldDescend(modules, home: home)
+    }
+
+    static func largeFilesSkipAppBundle() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let app = downloads.appendingPathComponent("Sketch.app", isDirectory: true)
+        return !LargeFileCatalog.shouldDescend(app, home: home)
+    }
+
+    static func largeFilesMatching() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let clip = leaf("clip.mov", downloads.appendingPathComponent("clip.mov"), 150_000_000, .file)
+        let disk = leaf("disk.dmg", downloads.appendingPathComponent("disk.dmg"), 200_000_000, .file)
+        let files = LargeFileCatalog.files(
+            roots: [downloads],
+            childrenOf: { _ in [clip, disk] },
+            home: home
+        )
+        return LargeFileCatalog.matching(files, query: "CLIP").map(\.url.lastPathComponent) == ["clip.mov"]
+            && LargeFileCatalog.matching(files, query: "  ").count == 2
+    }
+
+    static func largeFilesScaleCap() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let nodes = (0..<250).map { i in
+            leaf(
+                String(format: "big-%03d.bin", i),
+                downloads.appendingPathComponent(String(format: "big-%03d.bin", i)),
+                100_000_000 + Int64(i),
+                .file
+            )
+        }
+        let files = LargeFileCatalog.files(
+            roots: [downloads],
+            childrenOf: { _ in nodes },
+            home: home
+        )
+        return files.count == LargeFileCatalog.maxCount
+            && files.first?.url.lastPathComponent == "big-249.bin"
+    }
+
+    static func largeFilesMergeDuplicates() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let url = downloads.appendingPathComponent("clip.mov")
+        let first = LargeFile(url: url, size: 150_000_000)
+        let second = LargeFile(url: url, size: 180_000_000)
+        let ranked = LargeFileCatalog.ranked([first, second])
+        return ranked.count == 1 && ranked[0].size == 180_000_000
+    }
+
+    static func largeFilesSkipRollup() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let big = leaf("clip.mov", downloads.appendingPathComponent("clip.mov"), 150_000_000, .file)
+        let rollup = FileNode.makeRollup(named: "other", parent: downloads, nodes: [big])
+        let files = LargeFileCatalog.files(
+            roots: [downloads],
+            childrenOf: { _ in [rollup] },
+            home: home
+        )
+        return files.isEmpty
+    }
+
+    static func largeFilesUncapLab() -> Bool {
+        let lab = URL(fileURLWithPath: "/tmp/hestia-trash-lab", isDirectory: true)
+        let nested = lab.appendingPathComponent("nested/folder", isDirectory: true)
+        return LargeFileCatalog.shouldListEveryChild(of: lab, home: home, lab: lab)
+            && LargeFileCatalog.shouldListEveryChild(of: nested, home: home, lab: lab)
+    }
+
+    static func developerJunkAllNames() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let names = DeveloperJunkCatalog.junkFolderNames.sorted()
+        let nodes = names.map { name in
+            leaf(name, lab.appendingPathComponent(name), 4_000, .folder)
+        }
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, nodes),
+            sizeOf: { _ in 4_000 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return Set(hits.map(\.url.lastPathComponent)) == DeveloperJunkCatalog.junkFolderNames
+            && hits.allSatisfy { $0.rule == .namedFolder }
+    }
+
+    static func developerJunkKnownPath() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let pip = home.appendingPathComponent("Library/Caches/pip", isDirectory: true)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: { _ in [] },
+            sizeOf: { url in
+                ApplicationCatalog.normalizedPath(url) == ApplicationCatalog.normalizedPath(pip)
+                    ? 920_000_000
+                    : 0
+            },
+            exists: { url in
+                ApplicationCatalog.normalizedPath(url) == ApplicationCatalog.normalizedPath(pip)
+            },
+            home: home,
+            lab: lab
+        )
+        return hits.count == 1
+            && hits[0].rule == .knownPath
+            && hits[0].group == .javascriptPython
+            && hits[0].title == "pip cache"
+    }
+
+    static func developerJunkGrouped() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let derived = leaf("DerivedData", lab.appendingPathComponent("DerivedData"), 8_000, .folder)
+        let modules = leaf("node_modules", lab.appendingPathComponent("node_modules"), 4_000, .folder)
+        let build = leaf(".build", lab.appendingPathComponent(".build"), 2_000, .folder)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [derived, modules, build]),
+            sizeOf: { _ in 0 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        let groups = DeveloperJunkCatalog.grouped(hits)
+        return groups.map(\.group) == [.xcode, .javascriptPython, .other]
+    }
+
+    static func developerJunkMatching() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let modules = leaf("node_modules", lab.appendingPathComponent("node_modules"), 4_000, .folder)
+        let venv = leaf(".venv", lab.appendingPathComponent(".venv"), 1_000, .folder)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [modules, venv]),
+            sizeOf: { _ in 0 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return DeveloperJunkCatalog.matching(hits, query: "NODE").count == 1
+            && DeveloperJunkCatalog.matching(hits, query: "hestia-trash-lab").count == 2
+    }
+
+    static func developerJunkSkipsProtected() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let documents = home.appendingPathComponent("Documents", isDirectory: true)
+        let modules = leaf("node_modules", documents.appendingPathComponent("node_modules"), 4_000, .folder)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [modules]),
+            sizeOf: { _ in 0 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return hits.isEmpty
+    }
+
+    static func developerJunkSkipsRollup() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let modules = leaf("node_modules", lab.appendingPathComponent("node_modules"), 4_000, .folder)
+        let rollup = FileNode.makeRollup(named: "other", parent: lab, nodes: [modules])
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [rollup]),
+            sizeOf: { _ in 0 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return hits.isEmpty
+    }
+
+    static func developerJunkTitle() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let modules = leaf("node_modules", lab.appendingPathComponent("node_modules"), 4_000, .folder)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [modules]),
+            sizeOf: { _ in 0 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return hits.first?.title == "node_modules · hestia-trash-lab"
+            && hits.first?.whyLine == "named developer folder"
+    }
+
+    static func developerJunkScale() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let nodes = (0..<80).map { i in
+            let project = lab.appendingPathComponent("proj-\(i)", isDirectory: true)
+            return leaf("node_modules", project.appendingPathComponent("node_modules"), Int64(1_000 + i), .folder)
+        }
+        let map: [String: [FileNode]] = [
+            ApplicationCatalog.normalizedPath(lab): nodes.enumerated().map { i, _ in
+                leaf("proj-\(i)", lab.appendingPathComponent("proj-\(i)"), Int64(1_000 + i), .folder)
+            },
+        ].merging(
+            Dictionary(uniqueKeysWithValues: nodes.enumerated().map { i, node in
+                (ApplicationCatalog.normalizedPath(lab.appendingPathComponent("proj-\(i)")), [node])
+            })
+        ) { _, new in new }
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: { url in map[ApplicationCatalog.normalizedPath(url)] ?? [] },
+            sizeOf: { _ in 0 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return hits.count == 80 && hits.first?.size == 1_079
+    }
+
+    static func developerJunkListsHidden() -> Bool {
+        let lab = URL(fileURLWithPath: "/tmp/hestia-trash-lab", isDirectory: true)
+        return DeveloperJunkCatalog.shouldListHidden(of: lab, home: home, lab: lab)
+            && DeveloperJunkCatalog.shouldListHidden(
+                of: lab.appendingPathComponent("nested", isDirectory: true),
+                home: home,
+                lab: lab
+            )
+    }
+
+    static func brewEmpty() -> Bool {
+        HomebrewCatalog.packages(formulae: [], casks: []).isEmpty
+            && HomebrewCatalog.grouped([]).isEmpty
+    }
+
+    static func brewMatching() -> Bool {
+        let packages = HomebrewCatalog.packages(formulae: ["node", "wget"], casks: ["ngrok"])
+        return HomebrewCatalog.matching(packages, query: "NODE").map(\.name) == ["node"]
+            && HomebrewCatalog.matching(packages, query: "  ").count == 3
+    }
+
+    static func brewGrouped() -> Bool {
+        let packages = HomebrewCatalog.packages(formulae: ["wget"], casks: ["ngrok"])
+        let groups = HomebrewCatalog.grouped(packages)
+        return groups.map(\.kind) == [.formula, .cask]
+            && groups[0].packages.map(\.name) == ["wget"]
+            && groups[1].packages.map(\.name) == ["ngrok"]
+    }
+
+    static func brewSizeRank() -> Bool {
+        let packages = HomebrewCatalog.packages(
+            formulae: ["tiny", "huge"],
+            casks: [],
+            sizeOf: { _, name in name == "huge" ? 9_000 : 10 }
+        )
+        return packages.map(\.name) == ["huge", "tiny"]
+    }
+
+    static func brewDropsBadTokens() -> Bool {
+        HomebrewCatalog.packages(
+            formulae: ["", "--zap", "node;rm", "../wget", "-flag"],
+            casks: []
+        ).isEmpty
+    }
+
+    static func brewAllowsScopedName() -> Bool {
+        let packages = HomebrewCatalog.packages(formulae: ["python@3.12", "foo.bar"], casks: [])
+        return Set(packages.map(\.name)) == ["python@3.12", "foo.bar"]
+    }
+
+    static func brewTokensSkipBlanks() -> Bool {
+        HomebrewCatalog.tokens(from: "node\n\n  wget  \n") == ["node", "wget"]
+    }
+
+    static func brewInstallURL() -> Bool {
+        let prefix = URL(fileURLWithPath: "/opt/homebrew", isDirectory: true)
+        return HomebrewCatalog.installURL(kind: .formula, name: "node", prefix: prefix).path
+            == "/opt/homebrew/Cellar/node"
+            && HomebrewCatalog.installURL(kind: .cask, name: "ngrok", prefix: prefix).path
+            == "/opt/homebrew/Caskroom/ngrok"
+    }
+
+    static func brewMissingTool() -> Bool {
+        let loaded = HomebrewCatalog.loadFromBrew(
+            run: { _, _ in "" },
+            executableAt: { _ in nil }
+        )
+        return loaded.packages.isEmpty && loaded.error == "Homebrew is not installed."
+    }
+
+    static func brewLoadInjected() -> Bool {
+        let brew = URL(fileURLWithPath: "/opt/homebrew/bin/brew")
+        let loaded = HomebrewCatalog.loadFromBrew(
+            run: { _, arguments in
+                if arguments == ["--prefix"] { return "/opt/homebrew\n" }
+                if arguments == ["list", "--formula"] { return "node\nwget\n" }
+                if arguments == ["list", "--cask"] { return "ngrok\n" }
+                return ""
+            },
+            executableAt: { name in name == "brew" ? brew : nil }
+        )
+        return loaded.packages.map(\.name) == ["node", "wget", "ngrok"]
+            && loaded.prefix.path == "/opt/homebrew"
+            && loaded.error == nil
+    }
+
+    static func pluginQuickLook() -> Bool {
+        let quickLook = library("QuickLook")
+        let node = leaf(
+            "Preview.qlgenerator",
+            quickLook.appendingPathComponent("Preview.qlgenerator"),
+            800,
+            .folder
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(quickLook, [node]),
+            installedIDs: [],
+            launchLabel: { _ in nil },
+            bundleIDAt: { _ in "com.gone.preview" },
+            home: home
+        )
+        return items.first?.identifier == "com.gone.preview"
+            && items.first?.kind == .quickLook
+    }
+
+    static func pluginFilenameFallback() -> Bool {
+        let agents = library("LaunchAgents")
+        let node = leaf(
+            "com.gone.app.plist",
+            agents.appendingPathComponent("com.gone.app.plist"),
+            80,
+            .file
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, [node]),
+            installedIDs: [],
+            launchLabel: { _ in nil },
+            home: home
+        )
+        return items.first?.identifier == "com.gone.app"
+    }
+
+    static func pluginSkipsNameless() -> Bool {
+        let agents = library("LaunchAgents")
+        let node = leaf("readme.txt", agents.appendingPathComponent("readme.txt"), 20, .file)
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, [node]),
+            installedIDs: [],
+            launchLabel: { _ in nil },
+            home: home
+        )
+        return items.isEmpty
+    }
+
+    static func pluginMatching() -> Bool {
+        let agents = library("LaunchAgents")
+        let gone = leaf(
+            "com.gone.app.plist",
+            agents.appendingPathComponent("com.gone.app.plist"),
+            80,
+            .file
+        )
+        let keep = leaf(
+            "org.keep.app.plist",
+            agents.appendingPathComponent("org.keep.app.plist"),
+            40,
+            .file
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, [gone, keep]),
+            installedIDs: [],
+            launchLabel: { _ in nil },
+            home: home
+        )
+        return PluginCatalog.matching(items, query: "GONE").map(\.identifier) == ["com.gone.app"]
+    }
+
+    static func pluginGrouped() -> Bool {
+        let agents = library("LaunchAgents")
+        let panes = library("PreferencePanes")
+        let agent = leaf(
+            "com.gone.app.plist",
+            agents.appendingPathComponent("com.gone.app.plist"),
+            80,
+            .file
+        )
+        let pane = leaf(
+            "com.gone.prefs.prefPane",
+            panes.appendingPathComponent("com.gone.prefs.prefPane"),
+            200,
+            .folder
+        )
+        let map: [String: [FileNode]] = [
+            ApplicationCatalog.normalizedPath(agents): [agent],
+            ApplicationCatalog.normalizedPath(panes): [pane],
+        ]
+        let items = PluginCatalog.items(
+            childrenOf: { url in map[ApplicationCatalog.normalizedPath(url)] ?? [] },
+            installedIDs: [],
+            launchLabel: { _ in nil },
+            bundleIDAt: { _ in "com.gone.prefs" },
+            home: home
+        )
+        let groups = PluginCatalog.grouped(items)
+        return groups.map(\.kind) == [.launchAgent, .preferencePane]
+    }
+
+    static func pluginInstalledFlag() -> Bool {
+        let agents = library("LaunchAgents")
+        let node = leaf(
+            "com.still.app.plist",
+            agents.appendingPathComponent("com.still.app.plist"),
+            80,
+            .file
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, [node]),
+            installedIDs: ["com.still.app"],
+            launchLabel: { _ in "com.still.app" },
+            home: home
+        )
+        return items.first?.appIsInstalled == true
+            && items.first?.whyLine.contains("app is still installed") == true
+    }
+
+    static func pluginLabRoot() -> Bool {
+        let lab = URL(fileURLWithPath: "/tmp/hestia-trash-lab", isDirectory: true)
+        let agents = lab.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        return PluginCatalog.searchRoots(home: home, lab: lab).contains {
+            $0.kind == .launchAgent
+                && ApplicationCatalog.normalizedPath($0.url) == ApplicationCatalog.normalizedPath(agents)
+        }
+    }
+
+    static func pluginScale() -> Bool {
+        let agents = library("LaunchAgents")
+        let nodes = (0..<90).map { i in
+            let name = String(format: "com.scale.agent%03d.plist", i)
+            return leaf(name, agents.appendingPathComponent(name), Int64(10 + i), .file)
+        }
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, nodes),
+            installedIDs: [],
+            launchLabel: { _ in nil },
+            home: home
+        )
+        return items.count == 90 && items.first?.identifier == "com.scale.agent089"
+    }
+
+    static func pluginSkipsRollup() -> Bool {
+        let agents = library("LaunchAgents")
+        let real = leaf(
+            "com.gone.app.plist",
+            agents.appendingPathComponent("com.gone.app.plist"),
+            80,
+            .file
+        )
+        let rollup = FileNode.makeRollup(named: "other", parent: agents, nodes: [real])
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, [rollup]),
+            installedIDs: [],
+            launchLabel: { _ in "com.gone.app" },
+            home: home
+        )
+        return items.isEmpty
+    }
+
+    static func kids(_ folder: URL, _ nodes: [FileNode]) -> (URL) -> [FileNode] {
+        { url in
+            ApplicationCatalog.normalizedPath(url) == ApplicationCatalog.normalizedPath(folder)
+                ? nodes
+                : []
+        }
+    }
+
+    static func library(_ name: String) -> URL {
+        home.appendingPathComponent("Library/\(name)", isDirectory: true)
+    }
+
+    static func leaf(_ name: String, _ url: URL, _ size: Int64, _ kind: NodeKind) -> FileNode {
+        FileNode(
+            url: url,
+            name: name,
+            size: size,
+            logicalSize: size,
+            usesPhysicalSize: true,
+            kind: kind,
+            capacity: nil,
+            available: nil,
+            isInternal: false,
+            isReadable: true,
+            isRollup: false,
+            children: []
+        )
+    }
+}

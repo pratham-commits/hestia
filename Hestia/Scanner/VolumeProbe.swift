@@ -87,8 +87,9 @@ enum VolumeProbe {
                 )
             )
         }
-        // Internal disks first, then by name.
+        // Largest disk first so the volume map matches every other tile list.
         return out.sorted { a, b in
+            if a.used != b.used { return a.used > b.used }
             if a.isInternal != b.isInternal { return a.isInternal }
             return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }

@@ -228,6 +228,36 @@ final class SizeCache: @unchecked Sendable {
         return try folder(identity)
     }
 
+    /// Drops a folder that is gone from disk, plus every cached descendant.
+    ///
+    /// - Parameter path: Absolute path as stored, or an FSEvents `/.nofollow` path.
+    func deleteTree(at path: String) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard let db else { throw SizeCacheError.closed }
+        beginIfNeeded()
+        let normalized = FileIdentity.path(fromFSEvents: path)
+        let nofollow = "/.nofollow" + normalized
+        let sql = """
+            DELETE FROM folders
+            WHERE path = ?1
+               OR path LIKE ?2
+               OR path = ?3
+               OR path LIKE ?4;
+            """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
+            throw SizeCacheError.prepareFailed
+        }
+        defer { sqlite3_finalize(statement) }
+        bindText(statement, 1, normalized)
+        bindText(statement, 2, normalized + "/%")
+        bindText(statement, 3, nofollow)
+        bindText(statement, 4, nofollow + "/%")
+        guard sqlite3_step(statement) == SQLITE_DONE else { throw SizeCacheError.stepFailed }
+        pendingUpserts += 1
+    }
+
     /// Immediate cached children of `parent`.
     func children(of parent: FileIdentity) throws -> [CachedFolder] {
         lock.lock()

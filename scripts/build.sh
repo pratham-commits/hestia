@@ -21,12 +21,17 @@ swiftc -parse-as-library \
   $(cat "$ROOT/build/swift-files.txt")
 
 cp "$ROOT/Hestia/Info.plist" "$APP/Contents/Info.plist"
-if [ -f "$ROOT/Hestia/Assets.xcassets/AppIcon.appiconset/AppIcon.icns" ]; then
-  cp "$ROOT/Hestia/Assets.xcassets/AppIcon.appiconset/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-fi
+# Dark default icns plus both 1024 PNGs so the running app can switch appearance.
+"$ROOT/scripts/make-icon.sh"
+cp "$ROOT/Hestia/Assets.xcassets/AppIcon.appiconset/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp "$ROOT/build/dock-icons/hestia-app-icon-dark.png" "$APP/Contents/Resources/hestia-app-icon-dark.png"
+cp "$ROOT/build/dock-icons/hestia-app-icon-light.png" "$APP/Contents/Resources/hestia-app-icon-light.png"
+cp "$ROOT/build/dock-icons/hestia-mark.png" "$APP/Contents/Resources/hestia-mark.png"
 # Sign with a stable local identity so Full Disk Access survives rebuilds.
 # Ad-hoc signatures bind FDA to a CDHash that changes every build.
 IDENTITY="$("$ROOT/scripts/ensure-signing-identity.sh")"
 KEYCHAIN="${HOME}/Library/Application Support/Hestia/codesign.keychain-db"
 codesign --force --sign "$IDENTITY" --keychain "$KEYCHAIN" --identifier app.hestia.Hestia "$APP"
+# Nudge Launch Services so Finder and the Dock pick up the new icns.
+touch "$APP"
 echo "built $APP"

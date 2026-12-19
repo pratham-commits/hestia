@@ -9,9 +9,12 @@ struct TreemapView: NSViewRepresentable {
     var nodes: [FileNode]
     var nested: Set<URL>
     var selected: URL?
+    var selectedURLs: Set<URL>
+    var isSelecting: Bool
     var parentURL: URL
     var childrenOf: (URL) -> [FileNode]
     var onSelect: (FileNode) -> Void
+    var onToggleSelect: (FileNode) -> Void
     var onNest: (FileNode) -> Void
     var onEnter: (FileNode) -> Void
     var onCollapse: (URL) -> Void
@@ -26,6 +29,7 @@ struct TreemapView: NSViewRepresentable {
         view.setAccessibilityRole(.layoutArea)
         view.setAccessibilityLabel("Storage map")
         view.onSelect = onSelect
+        view.onToggleSelect = onToggleSelect
         view.onNest = onNest
         view.onEnter = onEnter
         view.onCollapse = onCollapse
@@ -34,10 +38,13 @@ struct TreemapView: NSViewRepresentable {
 
     func updateNSView(_ view: TreemapNSView, context: Context) {
         view.onSelect = onSelect
+        view.onToggleSelect = onToggleSelect
         view.onNest = onNest
         view.onEnter = onEnter
         view.onCollapse = onCollapse
         view.selectedURL = selected
+        view.selectedURLs = selectedURLs
+        view.isSelecting = isSelecting
         view.sourceNodes = nodes
         view.nested = nested
         view.parentURL = parentURL

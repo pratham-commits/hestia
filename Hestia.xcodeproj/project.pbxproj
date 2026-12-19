@@ -30,10 +30,27 @@
 		A11CACE03SIZECACHE000001 /* SizeCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SizeCache.swift; sourceTree = "<group>"; };
 		A11CACE05FSEVENTSS000001 /* FolderChangeStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderChangeStream.swift; sourceTree = "<group>"; };
 		A11CACE07SCANWAITV000001 /* ScanWaitView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanWaitView.swift; sourceTree = "<group>"; };
+		A11CACE11PROTECTD000001 /* ProtectedPaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtectedPaths.swift; sourceTree = "<group>"; };
+		A11CACE13DELSERVC000001 /* DeletionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeletionService.swift; sourceTree = "<group>"; };
+		A11CACE15TRASHPRV000001 /* TrashPreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrashPreviewSheet.swift; sourceTree = "<group>"; };
 		8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ByteSize.swift; sourceTree = "<group>"; };
 		E70527B0837C8ACE5019762F /* FileNode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileNode.swift; sourceTree = "<group>"; };
 		81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KindGlyph.swift; sourceTree = "<group>"; };
 		451733779B6E7A8018AA953C /* ShrineIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShrineIcons.swift; sourceTree = "<group>"; };
+		A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationCatalog.swift; sourceTree = "<group>"; };
+		A11CACE23APPPANE0000001 /* ApplicationsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationsPane.swift; sourceTree = "<group>"; };
+		A11CACE25LEFTCAT0000001 /* LeftoverCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeftoverCatalog.swift; sourceTree = "<group>"; };
+		A11CACE27LEFTPANE000001 /* LeftoversPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeftoversPane.swift; sourceTree = "<group>"; };
+		A11CACE29LARGECAT000001 /* LargeFileCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeFileCatalog.swift; sourceTree = "<group>"; };
+		A11CACE31LARGEPANE00001 /* LargeFilesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeFilesPane.swift; sourceTree = "<group>"; };
+		A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperJunkCatalog.swift; sourceTree = "<group>"; };
+		A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperJunkPane.swift; sourceTree = "<group>"; };
+		A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewCatalog.swift; sourceTree = "<group>"; };
+		A11CACE39BREWPANE000001 /* HomebrewPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewPane.swift; sourceTree = "<group>"; };
+		A11CACE41PLUGCAT0000001 /* PluginCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginCatalog.swift; sourceTree = "<group>"; };
+		A11CACE43PLUGPANE000001 /* PluginsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsPane.swift; sourceTree = "<group>"; };
+		A11CACE45JOBROWBTN00001 /* JobRowButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobRowButton.swift; sourceTree = "<group>"; };
+		A11CACE47CMDSHEET000001 /* CommandPreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandPreviewSheet.swift; sourceTree = "<group>"; };
 		8F071072374201B0DC3596B1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = wrapper.plist; path = Info.plist; sourceTree = "<group>"; };
 		C0A1B2C3D4E5F60718293A4B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7D1043473D55BFA90E8530D3 /* Hestia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hestia.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -63,10 +80,27 @@
 		A11CACE04SIZECACHE000002 /* SizeCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE03SIZECACHE000001 /* SizeCache.swift */; };
 		A11CACE06FSEVENTSS000002 /* FolderChangeStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE05FSEVENTSS000001 /* FolderChangeStream.swift */; };
 		A11CACE08SCANWAITV000002 /* ScanWaitView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE07SCANWAITV000001 /* ScanWaitView.swift */; };
+		A11CACE12PROTECTD000002 /* ProtectedPaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE11PROTECTD000001 /* ProtectedPaths.swift */; };
+		A11CACE14DELSERVC000002 /* DeletionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE13DELSERVC000001 /* DeletionService.swift */; };
+		A11CACE16TRASHPRV000002 /* TrashPreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE15TRASHPRV000001 /* TrashPreviewSheet.swift */; };
 		E076035857C861EFC786AF02 /* ByteSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B57F8EA3C4A93714D7A65CD /* ByteSize.swift */; };
 		D3E730CABF6252A7F32FBA5F /* FileNode.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70527B0837C8ACE5019762F /* FileNode.swift */; };
 		6E372EFE64AC7F8E88A07CDD /* KindGlyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B8A8D75DD06FB165CB21F9 /* KindGlyph.swift */; };
 		10FF0C18A5FC83E1AD7451FA /* ShrineIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451733779B6E7A8018AA953C /* ShrineIcons.swift */; };
+		A11CACE22APPCATAL000002 /* ApplicationCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */; };
+		A11CACE24APPPANE0000002 /* ApplicationsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE23APPPANE0000001 /* ApplicationsPane.swift */; };
+		A11CACE26LEFTCAT0000002 /* LeftoverCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE25LEFTCAT0000001 /* LeftoverCatalog.swift */; };
+		A11CACE28LEFTPANE000002 /* LeftoversPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE27LEFTPANE000001 /* LeftoversPane.swift */; };
+		A11CACE30LARGECAT000002 /* LargeFileCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE29LARGECAT000001 /* LargeFileCatalog.swift */; };
+		A11CACE32LARGEPANE00002 /* LargeFilesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE31LARGEPANE00001 /* LargeFilesPane.swift */; };
+		A11CACE34DEVJCAT0000002 /* DeveloperJunkCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */; };
+		A11CACE36DEVJPANE000002 /* DeveloperJunkPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */; };
+		A11CACE38BREWCAT0000002 /* HomebrewCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */; };
+		A11CACE40BREWPANE000002 /* HomebrewPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE39BREWPANE000001 /* HomebrewPane.swift */; };
+		A11CACE42PLUGCAT0000002 /* PluginCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE41PLUGCAT0000001 /* PluginCatalog.swift */; };
+		A11CACE44PLUGPANE000002 /* PluginsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE43PLUGPANE000001 /* PluginsPane.swift */; };
+		A11CACE46JOBROWBTN00002 /* JobRowButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE45JOBROWBTN00001 /* JobRowButton.swift */; };
+		A11CACE48CMDSHEET000002 /* CommandPreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE47CMDSHEET000001 /* CommandPreviewSheet.swift */; };
 		D0E1F2A3B4C5D6E7F8091A2B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60718293A4B /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -113,6 +147,17 @@
 			path = Scanner;
 			sourceTree = "<group>";
 		};
+		A11CACE10DELETION000000 /* Deletion */ = {
+			isa = PBXGroup;
+			children = (
+				A11CACE13DELSERVC000001 /* DeletionService.swift */,
+				A11CACE47CMDSHEET000001 /* CommandPreviewSheet.swift */,
+				A11CACE11PROTECTD000001 /* ProtectedPaths.swift */,
+				A11CACE15TRASHPRV000001 /* TrashPreviewSheet.swift */,
+			);
+			path = Deletion;
+			sourceTree = "<group>";
+		};
 		F7FF9D7B4D3B04B26F352670 /* Permissions */ = {
 			isa = PBXGroup;
 			children = (
@@ -120,6 +165,26 @@
 				5F6901F7A821E40A0AD19425 /* FullDiskAccessGate.swift */,
 			);
 			path = Permissions;
+			sourceTree = "<group>";
+		};
+		A11CACE20JOBSGROUP00000 /* Jobs */ = {
+			isa = PBXGroup;
+			children = (
+				A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */,
+				A11CACE23APPPANE0000001 /* ApplicationsPane.swift */,
+				A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */,
+				A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */,
+				A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */,
+				A11CACE39BREWPANE000001 /* HomebrewPane.swift */,
+				A11CACE45JOBROWBTN00001 /* JobRowButton.swift */,
+				A11CACE29LARGECAT000001 /* LargeFileCatalog.swift */,
+				A11CACE31LARGEPANE00001 /* LargeFilesPane.swift */,
+				A11CACE25LEFTCAT0000001 /* LeftoverCatalog.swift */,
+				A11CACE27LEFTPANE000001 /* LeftoversPane.swift */,
+				A11CACE41PLUGCAT0000001 /* PluginCatalog.swift */,
+				A11CACE43PLUGPANE000001 /* PluginsPane.swift */,
+			);
+			path = Jobs;
 			sourceTree = "<group>";
 		};
 		1DD6474FCB42DDA6FEFB4E57 /* Shared */ = {
@@ -137,6 +202,8 @@
 			isa = PBXGroup;
 			children = (
 				2627BF499EE28C329A0D3E16 /* App */,
+				A11CACE10DELETION000000 /* Deletion */,
+				A11CACE20JOBSGROUP00000 /* Jobs */,
 				E94BD22BFB32984A3A56BB40 /* Map */,
 				A090967F2EE789D966F07502 /* Scanner */,
 				F7FF9D7B4D3B04B26F352670 /* Permissions */,
@@ -171,6 +238,10 @@
 			files = (
 				B3391EA224892AF03988BA31 /* AppState.swift in Sources */,
 				A11CACE08SCANWAITV000002 /* ScanWaitView.swift in Sources */,
+				A11CACE12PROTECTD000002 /* ProtectedPaths.swift in Sources */,
+				A11CACE14DELSERVC000002 /* DeletionService.swift in Sources */,
+				A11CACE16TRASHPRV000002 /* TrashPreviewSheet.swift in Sources */,
+				A11CACE48CMDSHEET000002 /* CommandPreviewSheet.swift in Sources */,
 				A11CACE02FILEIDENT000002 /* FileIdentity.swift in Sources */,
 				A11CACE04SIZECACHE000002 /* SizeCache.swift in Sources */,
 				A11CACE06FSEVENTSS000002 /* FolderChangeStream.swift in Sources */,
@@ -196,6 +267,19 @@
 				D3E730CABF6252A7F32FBA5F /* FileNode.swift in Sources */,
 				6E372EFE64AC7F8E88A07CDD /* KindGlyph.swift in Sources */,
 				10FF0C18A5FC83E1AD7451FA /* ShrineIcons.swift in Sources */,
+				A11CACE22APPCATAL000002 /* ApplicationCatalog.swift in Sources */,
+				A11CACE24APPPANE0000002 /* ApplicationsPane.swift in Sources */,
+				A11CACE26LEFTCAT0000002 /* LeftoverCatalog.swift in Sources */,
+				A11CACE28LEFTPANE000002 /* LeftoversPane.swift in Sources */,
+				A11CACE30LARGECAT000002 /* LargeFileCatalog.swift in Sources */,
+				A11CACE32LARGEPANE00002 /* LargeFilesPane.swift in Sources */,
+				A11CACE34DEVJCAT0000002 /* DeveloperJunkCatalog.swift in Sources */,
+				A11CACE36DEVJPANE000002 /* DeveloperJunkPane.swift in Sources */,
+				A11CACE38BREWCAT0000002 /* HomebrewCatalog.swift in Sources */,
+				A11CACE40BREWPANE000002 /* HomebrewPane.swift in Sources */,
+				A11CACE42PLUGCAT0000002 /* PluginCatalog.swift in Sources */,
+				A11CACE44PLUGPANE000002 /* PluginsPane.swift in Sources */,
+				A11CACE46JOBROWBTN00002 /* JobRowButton.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -322,13 +406,13 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGNING_ALLOWED = YES;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Hestia/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 0.0.1;
+				MARKETING_VERSION = 0.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.hestia.Hestia;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -348,13 +432,13 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGNING_ALLOWED = YES;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Hestia/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 0.0.1;
+				MARKETING_VERSION = 0.0.2;
 				PRODUCT_BUNDLE_IDENTIFIER = app.hestia.Hestia;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
