@@ -307,6 +307,33 @@ a {
   color: var(--accent);
 }
 
+.feedback [data-toast] {
+  position: fixed;
+  left: 50%;
+  bottom: 1.6rem;
+  z-index: 20;
+  margin: 0;
+  padding: 0.55rem 1rem;
+  transform: translateX(-50%) translateY(0.4rem);
+  background: var(--char);
+  color: var(--note);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+}
+
+.feedback [data-toast][data-on] {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
 .vh,
 .hp {
   position: absolute;
