@@ -50,12 +50,19 @@ struct TreemapPacker: Sendable {
     /// If there are more items than can fit at the floor size, the smallest
     /// ones are meant to be rolled up by the caller; this function will
     /// only keep `maxVisible` slots (last slot is the rollup).
-    static func pack(sizes: [Int64], in bounds: CGRect) -> Result {
+    ///
+    /// Input is sorted largest-first so a huge folder stays top-left and an
+    /// 8 KB file cannot sit above a 300 MB one.
+    ///
+    /// - Parameter compactStrip: Nest maps pack leftover small tiles tighter
+    ///   so the large children can still squarify.
+    static func pack(sizes: [Int64], in bounds: CGRect, compactStrip: Bool = false) -> Result {
         let box = bounds.standardized
         guard box.width > 1, box.height > 1, !sizes.isEmpty else {
             return Result(tiles: [], rolledCount: 0, usedRowFallback: false)
         }
 
+        let sizes = sizes.sorted(by: >)
         let mins = chosenMinSize(bounds: box)
         let minW = mins.width
         let minH = mins.height
@@ -80,7 +87,13 @@ struct TreemapPacker: Sendable {
             rolled = 0
         }
 
-        let packed = layout(sizes: visibleSizes, bounds: box, minWidth: minW, minHeight: minH)
+        let packed = layout(
+            sizes: visibleSizes,
+            bounds: box,
+            minWidth: minW,
+            minHeight: minH,
+            compactStrip: compactStrip
+        )
         let grouted = packed.frames.enumerated().map { i, rect in
             PackedTile(index: i, frame: insetGrout(rect, bounds: box))
         }
@@ -130,7 +143,8 @@ struct TreemapPacker: Sendable {
         sizes: [Int64],
         bounds: CGRect,
         minWidth: CGFloat,
-        minHeight: CGFloat
+        minHeight: CGFloat,
+        compactStrip: Bool
     ) -> Layout {
         if sizes.count == 1 {
             return Layout(frames: [bounds], usedRowFallback: false)
@@ -151,7 +165,8 @@ struct TreemapPacker: Sendable {
             sizes: sizes,
             bounds: bounds,
             minWidth: minWidth,
-            minHeight: minHeight
+            minHeight: minHeight,
+            compactStrip: compactStrip
         ) {
             return Layout(frames: stripped, usedRowFallback: false)
         }
@@ -207,7 +222,8 @@ struct TreemapPacker: Sendable {
         sizes: [Int64],
         bounds: CGRect,
         minWidth: CGFloat,
-        minHeight: CGFloat
+        minHeight: CGFloat,
+        compactStrip: Bool
     ) -> [CGRect]? {
         var strip: [Int] = []
         var main = Array(0..<sizes.count)
@@ -227,7 +243,8 @@ struct TreemapPacker: Sendable {
                 sizes: sizes,
                 bounds: bounds,
                 minWidth: minWidth,
-                minHeight: minHeight
+                minHeight: minHeight,
+                compactStrip: compactStrip
             ) else { continue }
             return placed
         }
@@ -240,12 +257,14 @@ struct TreemapPacker: Sendable {
         sizes: [Int64],
         bounds: CGRect,
         minWidth: CGFloat,
-        minHeight: CGFloat
+        minHeight: CGFloat,
+        compactStrip: Bool
     ) -> [CGRect]? {
         let stripCount = strip.count
         let cols = max(1, Int(floor(bounds.width / max(minWidth, 1))))
         let stripRows = Int(ceil(Double(stripCount) / Double(cols)))
-        let stripHeight = CGFloat(stripRows) * minHeight
+        let stripRowHeight = compactStrip ? min(minHeight, floorHeight) : minHeight
+        let stripHeight = CGFloat(stripRows) * stripRowHeight
         // Leave at least one min-height row for the large tiles.
         guard stripHeight + minHeight <= bounds.height + 0.5 else { return nil }
 
@@ -262,15 +281,18 @@ struct TreemapPacker: Sendable {
             height: bounds.height - stripHeight
         )
 
-        let stripSizes = strip.map { sizes[$0] }
+        let stripOrder = strip.sorted { sizes[$0] > sizes[$1] }
+        let stripSizes = stripOrder.map { sizes[$0] }
+        // Floor height so leftover small tiles do not eat the nest as a list.
         let stripFrames = rowPack(
             sizes: stripSizes,
             bounds: stripBounds,
             minWidth: minWidth,
-            minHeight: minHeight
+            minHeight: stripRowHeight
         )
 
-        let mainSizes = main.map { sizes[$0] }
+        let mainOrder = main.sorted { sizes[$0] > sizes[$1] }
+        let mainSizes = mainOrder.map { sizes[$0] }
         let mainAreas = remainingSpaceAreas(
             sizes: mainSizes,
             bounds: mainBounds,
@@ -285,8 +307,8 @@ struct TreemapPacker: Sendable {
         }
 
         var out = Array(repeating: CGRect.zero, count: sizes.count)
-        for (i, idx) in main.enumerated() { out[idx] = mainFrames[i] }
-        for (i, idx) in strip.enumerated() { out[idx] = stripFrames[i] }
+        for (i, idx) in mainOrder.enumerated() { out[idx] = mainFrames[i] }
+        for (i, idx) in stripOrder.enumerated() { out[idx] = stripFrames[i] }
         return out
     }
 

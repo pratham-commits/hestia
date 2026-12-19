@@ -16,6 +16,9 @@ enum PackerTests {
         failed += check("zero and equal sizes", equalSizes())
         failed += check("one child fills the viewport", singleChild())
         failed += check("empty input", emptyInput())
+        failed += check("8 KB does not sit above 356 MB", smallNotAboveLarge())
+        failed += check("unsorted input still packs largest first", unsortedPacksLargestFirst())
+        failed += check("nested library-like sizes are a treemap", nestedPacksBySize())
         if failed == 0 {
             fputs("packer tests passed\n", stdout)
             exit(0)
@@ -105,6 +108,39 @@ enum PackerTests {
 
     static func emptyInput() -> Bool {
         TreemapPacker.pack(sizes: [], in: CGRect(x: 0, y: 0, width: 100, height: 100)).tiles.isEmpty
+    }
+
+    static func smallNotAboveLarge() -> Bool {
+        let sizes: [Int64] = [
+            64_000_000_000, 7_300_000_000, 6_600_000_000, 4_800_000_000,
+            4_300_000_000, 3_900_000_000, 3_100_000_000, 604_000_000,
+            358_000_000, 356_000_000, 93_000_000, 44_000_000, 35_000_000,
+            16_000, 8_000,
+        ]
+        let result = TreemapPacker.pack(sizes: sizes, in: CGRect(x: 0, y: 0, width: 800, height: 500))
+        guard result.tiles.count == sizes.count else { return false }
+        let tiny = result.tiles[sizes.count - 1].frame
+        let mid = result.tiles[9].frame
+        return tiny.minY + 0.5 >= mid.minY
+    }
+
+    static func unsortedPacksLargestFirst() -> Bool {
+        let sizes: [Int64] = [8_000, 356_000_000, 64_000_000_000]
+        let result = TreemapPacker.pack(sizes: sizes, in: CGRect(x: 0, y: 0, width: 800, height: 500))
+        guard result.tiles.count == 3 else { return false }
+        let areas = result.tiles.map { $0.frame.width * $0.frame.height }
+        return areas[0] > areas[1] && areas[1] > areas[2]
+    }
+
+    static func nestedPacksBySize() -> Bool {
+        let bounds = CGRect(x: 0, y: 0, width: 420, height: 460)
+        var sizes: [Int64] = [28_000_000_000, 22_000_000_000, 8_000_000_000, 3_000_000_000]
+        sizes += Array(repeating: Int64(50_000_000), count: 16)
+        let result = TreemapPacker.pack(sizes: sizes, in: bounds, compactStrip: true)
+        guard result.tiles.count == sizes.count else { return false }
+        let areas = result.tiles.map { $0.frame.width * $0.frame.height }
+        guard let biggest = areas.max(), let smallest = areas.min() else { return false }
+        return biggest > smallest * 3 && !result.usedRowFallback
     }
 
     static func allFit(_ tiles: [PackedTile], in bounds: CGRect, minW: CGFloat, minH: CGFloat) -> Bool {

@@ -39,11 +39,11 @@ enum LayoutSelfTest {
         failed += check("deselect all leaves select mode", deselectAllLeavesSelectMode())
         failed += check("confirmed trash leaves select mode", trashConfirmLeavesSelectMode())
         failed += check("double click header enters", clickEnters())
-        failed += check("minus collapses nest", clickMinus())
         failed += check("header click collapses nest", headerClickCollapses())
         failed += check("header double click enters without collapse", headerDoubleClickEntersWithoutCollapse())
         failed += check("enter then back via AppState", enterAndBack())
         failed += check("list expand does not enter", listExpandStays())
+        failed += check("list children are size descending", listIsSizeDescending())
         failed += check("eight tiny siblings stay labeled", manyTinySiblings())
         return failed == 0
     }
@@ -308,18 +308,6 @@ enum LayoutSelfTest {
         return enteredURL?.path == "/Users"
     }
 
-    private static func clickMinus() -> Bool {
-        let root = fixture()
-        let usersURL = URL(fileURLWithPath: "/Users")
-        let view = makeView(root: root, nested: [usersURL])
-        var collapsed: URL?
-        view.onCollapse = { collapsed = $0 }
-        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
-        view.handleClick(at: CGPoint(x: users.minus.midX, y: users.minus.midY), clickCount: 1)
-        waitForSingleClick()
-        return collapsed?.path == "/Users"
-    }
-
     private static func headerClickCollapses() -> Bool {
         let root = fixture()
         let usersURL = URL(fileURLWithPath: "/Users")
@@ -381,6 +369,15 @@ enum LayoutSelfTest {
         ok = ok && state.currentURL == users.url
         state.goBack()
         return ok && state.currentURL == start
+    }
+
+    @MainActor
+    private static func listIsSizeDescending() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        let kids = state.displayChildren(of: state.currentURL)
+        let sizes = kids.map(\.size)
+        return !sizes.isEmpty && sizes == sizes.sorted(by: >)
     }
 
     private static func manyTinySiblings() -> Bool {

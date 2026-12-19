@@ -143,7 +143,7 @@ final class TreemapNSView: NSView {
             return
         }
 
-        // Nested header / minus: wait so a double-click can enter instead.
+        // Nested header: wait so a double-click can enter instead.
         if hit.tile.expanded, hit.inHeader {
             clickWork?.cancel()
             let work = DispatchWorkItem { [weak self] in
@@ -180,16 +180,13 @@ final class TreemapNSView: NSView {
 
     private func hitDetail(at point: CGPoint, in tiles: [Tile]) -> Hit? {
         for tile in tiles.reversed() {
-            if tile.expanded {
-                if tile.minus.insetBy(dx: -8, dy: -6).contains(point) {
-                    return Hit(tile: tile, inHeader: true, inMinus: true)
-                }
-                if let child = hitDetail(at: point, in: tile.children) {
-                    return child
-                }
-                if tile.header.contains(point) {
-                    return Hit(tile: tile, inHeader: true, inMinus: false)
-                }
+        if tile.expanded {
+            if let child = hitDetail(at: point, in: tile.children) {
+                return child
+            }
+            if tile.header.contains(point) {
+                return Hit(tile: tile, inHeader: true, inMinus: false)
+            }
                 if tile.frame.contains(point) {
                     return Hit(tile: tile, inHeader: false, inMinus: false)
                 }
@@ -242,21 +239,11 @@ final class TreemapNSView: NSView {
     }
 
     private func drawHeader(_ tile: Tile, text: NSColor, dark: Bool) {
-        let minus = tile.minus
-        text.withAlphaComponent(0.12).setFill()
-        NSBezierPath(roundedRect: minus, xRadius: 2, yRadius: 2).fill()
-        text.setStroke()
-        let minusPath = NSBezierPath()
-        minusPath.lineWidth = 1.4
-        minusPath.move(to: CGPoint(x: minus.midX - 4, y: minus.midY))
-        minusPath.line(to: CGPoint(x: minus.midX + 4, y: minus.midY))
-        minusPath.stroke()
-
         let sizeWidth: CGFloat = 76
         let nameRect = CGRect(
-            x: minus.maxX + 6,
+            x: tile.header.minX + 8,
             y: tile.header.minY,
-            width: max(0, tile.header.maxX - sizeWidth - 12 - minus.maxX),
+            width: max(0, tile.header.width - sizeWidth - 16),
             height: tile.header.height
         )
         drawString(tile.node.name, in: nameRect, color: text, size: 12, serif: true, icon: tile.node)
@@ -408,16 +395,23 @@ enum TreemapLayout {
     static let headerHeight: CGFloat = 28
 
     /// Packs `nodes` into `bounds`, expanding URLs in `nested`.
+    /// Nested maps pass `compactStrip` so leftover small children do not
+    /// fill the nest as a list of equal-height rows.
     static func build(
         nodes: [FileNode],
         in bounds: CGRect,
         nested: Set<URL>,
         parentURL: URL,
-        childrenOf: (URL) -> [FileNode]
+        childrenOf: (URL) -> [FileNode],
+        compactStrip: Bool = false
     ) -> [TreemapNSView.Tile] {
         guard !nodes.isEmpty, bounds.width > 2, bounds.height > 2 else { return [] }
         let sorted = nodes.sorted { $0.size > $1.size }
-        let packed = TreemapPacker.pack(sizes: sorted.map(\.size), in: bounds)
+        let packed = TreemapPacker.pack(
+            sizes: sorted.map(\.size),
+            in: bounds,
+            compactStrip: compactStrip
+        )
         let visible: [FileNode]
         if packed.rolledCount > 0, packed.tiles.count >= 1 {
             let headCount = packed.tiles.count - 1
@@ -442,7 +436,6 @@ enum TreemapLayout {
         let open = nested.contains(node.url) && node.isDirectory
         if open {
             let header = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: min(headerHeight, frame.height))
-            let minus = CGRect(x: frame.minX + 6, y: frame.minY + 3, width: 28, height: 22)
             let nest = CGRect(
                 x: frame.minX + 3,
                 y: header.maxY,
@@ -451,10 +444,17 @@ enum TreemapLayout {
             )
             let childTiles = innerKids.isEmpty
                 ? []
-                : build(nodes: innerKids, in: nest, nested: nested, parentURL: node.url, childrenOf: childrenOf)
+                : build(
+                    nodes: innerKids,
+                    in: nest,
+                    nested: nested,
+                    parentURL: node.url,
+                    childrenOf: childrenOf,
+                    compactStrip: true
+                )
             return TreemapNSView.Tile(
                 node: node, frame: frame, expanded: true,
-                header: header, minus: minus, nest: nest, children: childTiles
+                header: header, minus: .zero, nest: nest, children: childTiles
             )
         }
         return TreemapNSView.Tile(

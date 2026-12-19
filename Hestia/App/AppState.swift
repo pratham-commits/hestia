@@ -181,8 +181,8 @@ final class AppState {
         return ids.compactMap { nodes[$0] }.sorted { $0.size > $1.size }
     }
 
-    /// Children shown on the map and list. Drops duplicate paths, hidden
-    /// names, and empty Unix plumbing so labels have room.
+    /// Children shown on the map and list, largest first. Drops duplicate
+    /// paths, hidden names, and empty Unix plumbing so labels have room.
     func displayChildren(of url: URL) -> [FileNode] {
         var seenPaths: Set<String> = []
         var seenNames: Set<String> = []
@@ -208,7 +208,7 @@ final class AppState {
             seenNames.insert(node.name)
             kept.append(node)
         }
-        return kept
+        return kept.sorted { $0.size > $1.size }
     }
 
     /// Node stored for `url`, if the scan has produced one.

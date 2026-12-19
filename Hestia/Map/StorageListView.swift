@@ -54,7 +54,7 @@ struct StorageListView: View {
         var out: [OutlineRow] = []
         let kids: [FileNode]
         if let rollup = state.node(at: parent), rollup.isRollup {
-            kids = rollup.children
+            kids = rollup.children.sorted { $0.size > $1.size }
         } else {
             kids = state.displayChildren(of: parent)
         }
