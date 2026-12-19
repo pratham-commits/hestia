@@ -14,6 +14,10 @@ enum LeftoverRule: String, Sendable, Hashable {
     case teamPrefixedContainer
     /// LaunchAgent or LaunchDaemon `Label` is the bundle ID, and the file name is not.
     case launchAgentLabel
+    /// `Library/Receipts/<bundleID>.pkg` of a gone app.
+    case installerPackage
+    /// `/var/db/receipts/<bundleID>.plist` of a gone app.
+    case packageReceipt
 }
 
 /// One path that matched a gone app's bundle ID.
@@ -40,6 +44,10 @@ struct LeftoverHit: Identifiable, Hashable, Sendable {
             return "Team-prefixed container for \(bundleID) · app not installed"
         case .launchAgentLabel:
             return "LaunchAgent Label is \(bundleID) · app not installed"
+        case .installerPackage:
+            return "Installer package for \(bundleID) · app not installed"
+        case .packageReceipt:
+            return "Installer receipt for \(bundleID) · app not installed"
         }
     }
 }
@@ -89,6 +97,10 @@ enum LeftoverFolderKind: Sendable {
     case colorPickers
     /// `Screen Savers/<bundleID>.saver`.
     case screenSavers
+    /// `Library/Receipts/<bundleID>.pkg`.
+    case receipts
+    /// `/var/db/receipts/<bundleID>.plist`.
+    case packageReceipts
 }
 
 /// Collects leftovers from known Library folders using the scan tree.
@@ -160,6 +172,17 @@ enum LeftoverCatalog {
             folder(userLibrary, "Screen Savers", .screenSavers),
             folder(systemLibrary, "Screen Savers", .screenSavers),
             folder(labLibrary, "Screen Savers", .screenSavers),
+            folder(userLibrary, "Receipts", .receipts),
+            folder(systemLibrary, "Receipts", .receipts),
+            folder(labLibrary, "Receipts", .receipts),
+            (
+                URL(fileURLWithPath: "/var/db/receipts", isDirectory: true),
+                .packageReceipts
+            ),
+            (
+                lab.appendingPathComponent("var/db/receipts", isDirectory: true),
+                .packageReceipts
+            ),
         ]
     }
 
@@ -397,6 +420,24 @@ enum LeftoverCatalog {
                 size: size,
                 installedIDs: installedIDs,
                 rule: .bundleIDEqualsName
+            )
+        case .receipts:
+            return hit(
+                fromFileName: name,
+                suffixes: [".pkg"],
+                url: node.url,
+                size: size,
+                installedIDs: installedIDs,
+                rule: .installerPackage
+            )
+        case .packageReceipts:
+            return hit(
+                fromFileName: name,
+                suffixes: [".plist", ".bom"],
+                url: node.url,
+                size: size,
+                installedIDs: installedIDs,
+                rule: .packageReceipt
             )
         }
     }

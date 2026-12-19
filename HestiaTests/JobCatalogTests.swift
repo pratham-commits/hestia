@@ -145,6 +145,15 @@ enum JobCatalogTests {
         failed += check("leftover cookies why-line names the ID", leftoverCookiesWhy())
         failed += check("lab cookies folder is a search root", leftoverLabCookiesRoot())
         failed += check("lab Containers folder is a search root", leftoverLabContainersRoot())
+        failed += check("leftover installer pkg is a hit", leftoverInstallerPkg())
+        failed += check("leftover installer receipt is a hit", leftoverInstallerReceipt())
+        failed += check("leftover display-name pkg is not a hit", leftoverSkipsDisplayNamePkg())
+        failed += check("leftover installed pkg is not a hit", leftoverSkipsInstalledPkg())
+        failed += check("leftover installer bom is a hit", leftoverInstallerBom())
+        failed += check("leftover installer pkg why-line names the ID", leftoverInstallerPkgWhy())
+        failed += check("leftover installer receipt why-line names the ID", leftoverInstallerReceiptWhy())
+        failed += check("lab Receipts folder is a search root", leftoverLabReceiptsRoot())
+        failed += check("lab package receipts folder is a search root", leftoverLabPackageReceiptsRoot())
         failed += check("enter does not remeasure before listing", enterDoesNotRemeasureBeforeListing())
         failed += check("prefetch stays small", prefetchLimitIsSmall())
         failed += check("a dirty child does not relist its parent", dirtyChildDoesNotRelistParent())
@@ -457,6 +466,113 @@ enum JobCatalogTests {
 
     static func leftoverLabContainersRoot() -> Bool {
         leftoverLabHas("Library/Containers")
+    }
+
+    static func leftoverInstallerPkg() -> Bool {
+        leftoverNamed(
+            "com.gone.app.pkg",
+            folder: "Receipts",
+            kind: .receipts,
+            size: 4_000
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverInstallerReceipt() -> Bool {
+        let parent = URL(fileURLWithPath: "/var/db/receipts", isDirectory: true)
+        let node = leaf(
+            "com.gone.app.plist",
+            parent.appendingPathComponent("com.gone.app.plist"),
+            200,
+            .file
+        )
+        return LeftoverCatalog.match(
+            node: node,
+            kind: .packageReceipts,
+            installedIDs: [],
+            size: 200,
+            launchLabel: { _ in nil },
+            home: home
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverSkipsDisplayNamePkg() -> Bool {
+        leftoverNamed(
+            "Slack.pkg",
+            folder: "Receipts",
+            kind: .receipts,
+            size: 4_000
+        ) == nil
+    }
+
+    static func leftoverSkipsInstalledPkg() -> Bool {
+        let parent = library("Receipts")
+        let node = leaf(
+            "com.gone.app.pkg",
+            parent.appendingPathComponent("com.gone.app.pkg"),
+            4_000,
+            .file
+        )
+        return LeftoverCatalog.match(
+            node: node,
+            kind: .receipts,
+            installedIDs: ["com.gone.app"],
+            size: 4_000,
+            launchLabel: { _ in nil },
+            home: home
+        ) == nil
+    }
+
+    static func leftoverInstallerBom() -> Bool {
+        let parent = URL(fileURLWithPath: "/var/db/receipts", isDirectory: true)
+        let node = leaf(
+            "com.gone.app.bom",
+            parent.appendingPathComponent("com.gone.app.bom"),
+            80,
+            .file
+        )
+        return LeftoverCatalog.match(
+            node: node,
+            kind: .packageReceipts,
+            installedIDs: [],
+            size: 80,
+            launchLabel: { _ in nil },
+            home: home
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverInstallerPkgWhy() -> Bool {
+        leftoverNamed(
+            "com.gone.app.pkg",
+            folder: "Receipts",
+            kind: .receipts,
+            size: 4_000
+        )?.whyLine == "Installer package for com.gone.app · app not installed"
+    }
+
+    static func leftoverInstallerReceiptWhy() -> Bool {
+        let parent = URL(fileURLWithPath: "/var/db/receipts", isDirectory: true)
+        let node = leaf(
+            "com.gone.app.plist",
+            parent.appendingPathComponent("com.gone.app.plist"),
+            200,
+            .file
+        )
+        return LeftoverCatalog.match(
+            node: node,
+            kind: .packageReceipts,
+            installedIDs: [],
+            size: 200,
+            launchLabel: { _ in nil },
+            home: home
+        )?.whyLine == "Installer receipt for com.gone.app · app not installed"
+    }
+
+    static func leftoverLabReceiptsRoot() -> Bool {
+        leftoverLabHas("Library/Receipts")
+    }
+
+    static func leftoverLabPackageReceiptsRoot() -> Bool {
+        leftoverLabHas("var/db/receipts")
     }
 
     static func leftoverLabHas(_ relative: String) -> Bool {
