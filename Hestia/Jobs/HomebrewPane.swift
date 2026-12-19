@@ -47,7 +47,7 @@ struct HomebrewPane: View {
             }
             .padding(.bottom, 8)
 
-            Text("Uninstall is Homebrew’s own command. It is not Trash. Hestia shows the command, then you copy it or ask Hestia to run it after a second confirm.")
+            Text("Uninstall is Homebrew’s own command. It is not Trash. Hestia shows the exact command, asks you to check that zap is permanent, then asks a second confirm before it runs.")
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .padding(.bottom, 10)

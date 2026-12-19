@@ -35,23 +35,34 @@ struct CommandPreviewSheet: View {
                 )
                 .padding(.bottom, 16)
 
-            if !state.commandAwaitingSecondConfirm {
-                Text("Command")
-                    .font(Hearth.ui(11))
-                    .foregroundStyle(Hearth.muted(dark: dark))
-                    .padding(.bottom, 4)
-                Text(command.display)
-                    .font(Hearth.mono(13))
-                    .foregroundStyle(Hearth.text(dark: dark))
-                    .textSelection(.enabled)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Hearth.sidebarBackground(dark: dark))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Hearth.hair(dark: dark), lineWidth: 1)
-                    )
-                    .padding(.bottom, 8)
+            Text("Command")
+                .font(Hearth.ui(11))
+                .foregroundStyle(Hearth.muted(dark: dark))
+                .padding(.bottom, 4)
+            Text(command.display)
+                .font(Hearth.mono(13))
+                .foregroundStyle(Hearth.text(dark: dark))
+                .textSelection(.enabled)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Hearth.sidebarBackground(dark: dark))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Hearth.hair(dark: dark), lineWidth: 1)
+                )
+                .accessibilityLabel("Command \(command.display)")
+                .padding(.bottom, 8)
+
+            if command.needsExtraAcknowledgement, !state.commandAwaitingSecondConfirm {
+                Toggle(isOn: Bindable(state).commandAcknowledgedExtra) {
+                    Text(command.extraAcknowledgement)
+                        .font(Hearth.ui(12))
+                        .foregroundStyle(Hearth.text(dark: dark))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .toggleStyle(.checkbox)
+                .accessibilityLabel(command.extraAcknowledgement)
+                .padding(.bottom, 8)
             }
 
             if let message = state.commandError {
@@ -62,18 +73,18 @@ struct CommandPreviewSheet: View {
             }
 
             HStack {
-                if !state.commandAwaitingSecondConfirm {
-                    Button("Copy command") {
-                        copy(command.display)
-                    }
-                    .buttonStyle(.plain)
-                    .font(Hearth.ui(13))
-                    .foregroundStyle(Hearth.ember(dark: dark))
+                Button("Copy command") {
+                    copy(command.display)
                 }
+                .buttonStyle(.plain)
+                .font(Hearth.ui(13))
+                .foregroundStyle(Hearth.ember(dark: dark))
+                .accessibilityLabel("Copy command")
                 Button("Cancel") { state.cancelCommand() }
                     .buttonStyle(.plain)
                     .font(Hearth.ui(13))
                     .foregroundStyle(Hearth.muted(dark: dark))
+                    .accessibilityLabel("Cancel command")
                 Spacer()
                 if state.commandAwaitingSecondConfirm {
                     Button(command.runTitle) {
@@ -91,7 +102,11 @@ struct CommandPreviewSheet: View {
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .disabled(state.commandBusy)
+                    .accessibilityLabel(command.runTitle)
+                    .accessibilityHint("Runs the command. This is permanent and is not Trash.")
                 } else {
+                    let extraBlocked = command.needsExtraAcknowledgement
+                        && !state.commandAcknowledgedExtra
                     Button(command.firstConfirmTitle) {
                         state.requestCommandRun()
                     }
@@ -100,8 +115,19 @@ struct CommandPreviewSheet: View {
                     .foregroundStyle(Hearth.plaster)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
-                    .background(Hearth.permanent(dark: dark))
+                    .background(
+                        extraBlocked
+                            ? Hearth.muted(dark: dark).opacity(0.4)
+                            : Hearth.permanent(dark: dark)
+                    )
                     .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .disabled(extraBlocked)
+                    .accessibilityLabel(command.firstConfirmTitle)
+                    .accessibilityHint(
+                        extraBlocked
+                            ? "Check the extra confirmation first."
+                            : "Shows a second confirm. Does not run the command yet."
+                    )
                 }
             }
             .padding(.top, 18)

@@ -27,19 +27,35 @@ struct FullDiskAccessGate: View {
                 step(1, "Click Open System Settings", dark: dark)
                 step(2, "Privacy & Security → Full Disk Access", dark: dark)
                 step(3, "Click + and choose the app at the path below, then turn it on", dark: dark)
-                step(4, "If macOS asks you to quit, quit. Open this same app once. Do not toggle the switch again.", dark: dark)
+                step(4, "Come back here. Click Relaunch this app. Do not turn the switch off and on again.", dark: dark)
             }
             Text(Bundle.main.bundlePath)
                 .font(Hearth.mono(11))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .textSelection(.enabled)
             .padding(.vertical, 8)
+            if state.openedFDASettings {
+                Text("Turn the switch on, then click Relaunch this app. A grant does not apply to this already-running process. Do not toggle the switch twice.")
+                    .font(Hearth.ui(13))
+                    .foregroundStyle(Hearth.text(dark: dark))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 12) {
                 Button("Open System Settings") {
                     state.noteOpenedSystemSettings()
                     FullDiskAccess.openSystemSettings()
                 }
                 .buttonStyle(EmberButtonStyle())
+                .accessibilityLabel("Open System Settings")
+                .accessibilityHint("Opens Full Disk Access. This screen stays until access is on or you continue with a partial scan.")
+                if state.openedFDASettings {
+                    Button("Relaunch this app") {
+                        FullDiskAccess.relaunchApp()
+                    }
+                    .buttonStyle(EmberButtonStyle())
+                    .accessibilityLabel("Relaunch this app")
+                    .accessibilityHint("Quits and opens this same app so a Full Disk Access grant can apply.")
+                }
                 Button("Continue with a partial scan") {
                     state.continuePartialScan()
                 }
@@ -52,8 +68,10 @@ struct FullDiskAccessGate: View {
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(Hearth.hair(dark: dark), lineWidth: 1)
                 )
+                .accessibilityLabel("Continue with a partial scan")
+                .accessibilityHint("Skips Full Disk Access. The map will not look complete.")
             }
-            Text("This screen is shown once. If macOS asks you to quit, quit and open this same app. Do not turn the switch off and on again.")
+            Text("This screen stays until Full Disk Access is on, or you continue with a partial scan. After you turn the switch on, relaunch. Do not turn it off and on again.")
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.muted(dark: dark))
                 .padding(.top, 8)

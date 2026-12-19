@@ -8,6 +8,8 @@ enum LabIntegrationTests {
     static func main() {
         var failed = 0
         failed += check("leftover catalog sees labgone and not keep-me", leftoverLabTree())
+        failed += check("leftover why-lines name the bundle ID", leftoverLabWhy())
+        failed += check("leftover lab skips json names and hidden folders", leftoverLabSkipsNoise())
         failed += check("leftover trash moves only labgone", leftoverTrashLabOnly())
         failed += check("developer junk sees lab folders and not Sources", developerJunkLabTree())
         failed += check("developer junk trash leaves keep-me", developerJunkTrashLabOnly())
@@ -49,6 +51,39 @@ enum LabIntegrationTests {
         }
     }
 
+    static func leftoverLabWhy() -> Bool {
+        do {
+            let lab = try seededLab()
+            defer { lab.remove() }
+            let groups = leftoverGroups(lab)
+            let byID = Dictionary(uniqueKeysWithValues: groups.map { ($0.bundleID, $0) })
+            let gone = byID["app.hestia.labgone"]?.hits.contains {
+                $0.whyLine == "Name equals bundle ID app.hestia.labgone · app not installed"
+            }
+            let agent = byID["app.hestia.labagent"]?.hits.contains {
+                $0.whyLine == "Name equals bundle ID app.hestia.labagent · app not installed"
+            }
+            return gone == true && agent == true
+        } catch {
+            fputs("leftoverLabWhy error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    static func leftoverLabSkipsNoise() -> Bool {
+        do {
+            let lab = try seededLab()
+            defer { lab.remove() }
+            let names = Set(leftoverGroups(lab).flatMap(\.hits).map(\.url.lastPathComponent))
+            return !names.contains("com.fake.json")
+                && !names.contains(".app.hestia.hidden")
+                && names.contains("app.hestia.labgone")
+        } catch {
+            fputs("leftoverLabSkipsNoise error: \(error)\n", stderr)
+            return false
+        }
+    }
+
     static func leftoverTrashLabOnly() -> Bool {
         do {
             let lab = try seededLab()
@@ -58,10 +93,12 @@ enum LabIntegrationTests {
             guard !urls.isEmpty else { return false }
             guard urls.allSatisfy({ lab.isInsideFixture($0) }) else { return false }
             let keep = lab.lab.appendingPathComponent("keep-me.txt")
+            let json = lab.lab.appendingPathComponent("Library/Application Support/com.fake.json")
             let moved = try DeletionService.trash(urls, home: lab.home)
             let gone = urls.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }
             let kept = FileManager.default.fileExists(atPath: keep.path)
-            return gone && kept && moved.count == urls.count
+            let jsonKept = FileManager.default.fileExists(atPath: json.path)
+            return gone && kept && jsonKept && moved.count == urls.count
         } catch {
             fputs("leftoverTrashLabOnly error: \(error)\n", stderr)
             return false
@@ -277,6 +314,13 @@ enum LabIntegrationTests {
         try lab.write("home = /usr/bin\n", to: lab.lab.appendingPathComponent(".venv/pyvenv.cfg"))
         try lab.write("fn", to: lab.home.appendingPathComponent("prods/sample/Sources/main.swift"))
         try lab.write("secret", to: lab.home.appendingPathComponent("Documents/secret.txt"))
+        try lab.write(
+            "{}\n",
+            to: lab.lab.appendingPathComponent("Library/Application Support/com.fake.json")
+        )
+        try lab.directory(
+            lab.lab.appendingPathComponent("Library/Application Support/.app.hestia.hidden")
+        )
         return lab
     }
 }

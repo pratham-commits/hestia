@@ -74,6 +74,12 @@ enum LayoutSelfTest {
         failed += check("plugin why-line on the Trash sheet", pluginsTrashWhy())
         failed += check("command sheet is not Trash", commandSheetIsNotTrash())
         failed += check("second command confirm does not run yet", commandSecondConfirmDoesNotRun())
+        failed += check("docker volumes extra confirm blocks the first step", commandExtraBlocksFirstConfirm())
+        failed += check("zap extra confirm then second confirm still does not run", commandExtraThenSecondConfirm())
+        failed += check("Run is a no-op before the second confirm", commandRunRequiresSecondConfirm())
+        failed += check("Full Disk Access gate helper", fdaGateDecision())
+        failed += check("opening System Settings keeps the Full Disk Access gate", fdaOpenSettingsKeepsGate())
+        failed += check("leftover lab file Move to Trash via the sheet", leftoverLabLiveTrash())
         return failed == 0
     }
 
@@ -674,7 +680,7 @@ enum LayoutSelfTest {
         jobTrashWhy(
             .leftovers,
             urlName: "com.gone.app",
-            expected: "bundle ID equals this folder or file name · app not installed"
+            expected: "Name equals bundle ID · app not installed"
         )
     }
 
@@ -745,6 +751,104 @@ enum LayoutSelfTest {
         return state.commandAwaitingSecondConfirm
             && state.commandPreview != nil
             && !state.commandBusy
+    }
+
+    @MainActor
+    private static func commandExtraBlocksFirstConfirm() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.beginCommand(.dockerPrune(volumes: true))
+        state.requestCommandRun()
+        return !state.commandAwaitingSecondConfirm
+            && state.commandPreview != nil
+            && !state.commandBusy
+            && state.commandPreview?.needsExtraAcknowledgement == true
+    }
+
+    @MainActor
+    private static func commandExtraThenSecondConfirm() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.beginCommand(.brewUninstall(name: "node", zap: true))
+        state.commandAcknowledgedExtra = true
+        state.requestCommandRun()
+        return state.commandAwaitingSecondConfirm
+            && state.commandPreview != nil
+            && !state.commandBusy
+            && state.commandPreview?.display == "brew uninstall --zap node"
+    }
+
+    @MainActor
+    private static func commandRunRequiresSecondConfirm() -> Bool {
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.beginCommand(.dockerPrune(volumes: false))
+        state.confirmCommandRun()
+        return state.commandPreview != nil
+            && !state.commandBusy
+            && !state.commandAwaitingSecondConfirm
+    }
+
+    private static func fdaGateDecision() -> Bool {
+        FullDiskAccess.shouldShowFirstRunGate(granted: true, setupFinished: false) == false
+            && FullDiskAccess.shouldShowFirstRunGate(granted: false, setupFinished: true) == false
+            && FullDiskAccess.shouldShowFirstRunGate(granted: false, setupFinished: false)
+    }
+
+    @MainActor
+    private static func fdaOpenSettingsKeepsGate() -> Bool {
+        let key = "hestia.finishedFullDiskAccessSetup"
+        let previous = UserDefaults.standard.object(forKey: key)
+        defer {
+            if let previous {
+                UserDefaults.standard.set(previous, forKey: key)
+            } else {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+        }
+        let state = AppState()
+        state.hasFullDiskAccess = false
+        state.dismissedFDAGate = false
+        state.openedFDASettings = false
+        let finishedBefore = FullDiskAccess.didFinishSetup
+        state.noteOpenedSystemSettings()
+        return state.isShowingFullDiskAccessGate
+            && state.openedFDASettings
+            && state.scanPhase == .idle
+            && FullDiskAccess.didFinishSetup == finishedBefore
+    }
+
+    @MainActor
+    private static func leftoverLabLiveTrash() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-leftover-live-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let fileURL = dir.appendingPathComponent("app.hestia.livetest")
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("lab leftover".utf8).write(to: fileURL)
+        } catch {
+            return false
+        }
+        let node = file("app.hestia.livetest", fileURL.path, 12, .folder)
+        let state = AppState()
+        state.installTestTree(file("disk", "/", 12, .volume, [node]))
+        guard let live = state.node(at: fileURL) else { return false }
+        state.job = .leftovers
+        state.beginTrash(of: live)
+        let why = state.trashPreview.first?.why
+        guard why == "Name equals bundle ID · app not installed" else { return false }
+        state.confirmTrash(urls: [fileURL])
+        let deadline = Date().addingTimeInterval(4)
+        while state.trashBusy, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        return !state.trashBusy
+            && state.trashPreview.isEmpty
+            && state.trashError == nil
+            && !fm.fileExists(atPath: fileURL.path)
     }
 
     private static func appsFixture() -> FileNode {

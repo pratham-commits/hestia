@@ -17,6 +17,11 @@ enum FullDiskAccess {
         UserDefaults.standard.bool(forKey: finishedSetupKey)
     }
 
+    /// Whether the first-run gate should fill the window.
+    static func shouldShowFirstRunGate(granted: Bool, setupFinished: Bool) -> Bool {
+        !granted && !setupFinished
+    }
+
     /// Remembers that the user already went through Full Disk Access setup.
     static func markSetupFinished() {
         UserDefaults.standard.set(true, forKey: finishedSetupKey)
