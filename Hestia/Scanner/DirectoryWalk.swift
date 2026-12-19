@@ -357,7 +357,14 @@ enum DirectoryWalk {
     ///
     /// - Parameter childLimit: Map cap of 80. Pass `nil` to keep every child,
     ///   which Applications needs so a 90th app is not rolled into "other".
-    static func listImmediate(url: URL, childLimit: Int? = immediateChildLimit) -> ImmediateListing {
+    /// - Parameter includeHidden: When true, names that start with `.` stay in
+    ///   the list. Developer junk needs `.venv` and `.build`. The map still
+    ///   hides them in `displayChildren`.
+    static func listImmediate(
+        url: URL,
+        childLimit: Int? = immediateChildLimit,
+        includeHidden: Bool = false
+    ) -> ImmediateListing {
         let fm = FileManager()
         // Cheap keys only. Allocated size on every file in Downloads is what
         // froze the window on double-click.
@@ -384,7 +391,7 @@ enum DirectoryWalk {
         for child in children {
             let name = child.lastPathComponent
             if skipNames.contains(name) { continue }
-            if name.hasPrefix(".") { continue }
+            if !includeHidden, name.hasPrefix(".") { continue }
             if url.path == "/" && (name == "Volumes" || name == "dev" || name == "cores") { continue }
             guard let values = try? child.resourceValues(forKeys: cheapKeys) else {
                 skipped.append(SkippedPath(url: child, reason: "unreadable"))

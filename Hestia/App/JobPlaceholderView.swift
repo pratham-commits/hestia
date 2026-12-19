@@ -19,7 +19,7 @@ struct JobPlaceholderView: View {
                 Text(job.title)
                     .font(Hearth.title(28, display: true))
                     .foregroundStyle(Hearth.text(dark: dark))
-                Text("This job is not built yet. Storage map and Applications are live.")
+                Text("This job is not built yet.")
                     .font(Hearth.ui(14))
                     .foregroundStyle(Hearth.muted(dark: dark))
                     .fixedSize(horizontal: false, vertical: true)

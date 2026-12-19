@@ -1,10 +1,10 @@
-// Left job list. Storage map and Applications are live; the rest are placeholders.
+// Left job list. Every sidebar job is live.
 // Swift note: pin the footer with `safeAreaInset` instead of `Spacer()`.
 // A spacer here plus an unbounded detail column pushes both panes off-screen.
 
 internal import SwiftUI
 
-/// Left job list. Storage map and Applications are live; the rest are placeholders.
+/// Left job list. Every sidebar job is live.
 struct SidebarView: View {
     @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var scheme

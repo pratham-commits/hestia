@@ -54,6 +54,10 @@ struct RootView: View {
             TrashPreviewSheet()
                 .environment(state)
         }
+        .sheet(isPresented: commandSheetPresented) {
+            CommandPreviewSheet()
+                .environment(state)
+        }
     }
 
     private var trashSheetPresented: Binding<Bool> {
@@ -65,7 +69,7 @@ struct RootView: View {
         )
     }
 
-    /// Title bar label: folder name on the map, job name on placeholders.
+    /// Title bar label: folder name on the map, job name otherwise.
     private var windowTitle: String {
         if state.job != .storage {
             return state.job.title
@@ -73,7 +77,16 @@ struct RootView: View {
         return state.currentNode?.name ?? "Storage"
     }
 
-    /// Storage map, Applications, or a placeholder for jobs that are not built yet.
+    private var commandSheetPresented: Binding<Bool> {
+        Binding(
+            get: { state.commandPreview != nil },
+            set: { open in
+                if !open { state.cancelCommand() }
+            }
+        )
+    }
+
+    /// Storage map or a job pane. Every sidebar job is live.
     @ViewBuilder
     private var jobPane: some View {
         switch state.job {
@@ -81,8 +94,16 @@ struct RootView: View {
             StorageMapPane()
         case .applications:
             ApplicationsPane()
-        default:
-            JobPlaceholderView(job: state.job)
+        case .leftovers:
+            LeftoversPane()
+        case .largeFiles:
+            LargeFilesPane()
+        case .developer:
+            DeveloperJunkPane()
+        case .homebrew:
+            HomebrewPane()
+        case .plugins:
+            PluginsPane()
         }
     }
 }

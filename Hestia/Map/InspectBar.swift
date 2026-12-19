@@ -11,6 +11,8 @@ struct InspectBar: View {
     var dark: Bool
     /// Show in Finder, used by the Applications job.
     var showsReveal = false
+    /// Job-specific why-line. When set, replaces the generic size subtitle.
+    var extraWhy: String? = nil
 
     var body: some View {
         let nodes = inspectNodes
@@ -21,7 +23,7 @@ struct InspectBar: View {
                         .font(Hearth.mono(11.5))
                         .foregroundStyle(Hearth.text(dark: dark))
                         .textSelection(.enabled)
-                    Text(whyLine(nodes))
+                    Text(extraWhy ?? whyLine(nodes))
                         .font(Hearth.ui(12))
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }

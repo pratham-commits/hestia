@@ -46,10 +46,17 @@ enum LayoutSelfTest {
         failed += check("list children are size descending", listIsSizeDescending())
         failed += check("eight tiny siblings stay labeled", manyTinySiblings())
         failed += check("Applications job is built", JobSection.applications.isBuilt)
-        failed += check("Leftovers stays a placeholder", !JobSection.leftovers.isBuilt)
+        failed += check("Leftovers job is built", JobSection.leftovers.isBuilt)
+        failed += check("Large files job is built", JobSection.largeFiles.isBuilt)
+        failed += check("Developer junk job is built", JobSection.developer.isBuilt)
+        failed += check("Homebrew job is built", JobSection.homebrew.isBuilt)
+        failed += check("Plugins job is built", JobSection.plugins.isBuilt)
         failed += check("Applications catalog uses the scan tree", applicationsCatalogUsesTree())
         failed += check("opening Applications clears select mode", openApplicationsLeavesSelectMode())
         failed += check("Applications trash copy names the job", applicationsTrashWhy())
+        failed += check("Leftovers catalog skips display names", leftoversSkipDisplayName())
+        failed += check("Large files honors the 100 MB floor", largeFilesFloor())
+        failed += check("Homebrew command is not Trash", homebrewCommandIsNotTrash())
         return failed == 0
     }
 
@@ -438,6 +445,54 @@ enum LayoutSelfTest {
         let why = state.trashPreview.first?.why
         state.cancelTrash()
         return why == "Selected in Applications"
+    }
+
+    @MainActor
+    private static func leftoversSkipDisplayName() -> Bool {
+        let home = URL(fileURLWithPath: "/Users/test-home", isDirectory: true)
+        let support = home.appendingPathComponent("Library/Application Support", isDirectory: true)
+        let discord = file(
+            "discord",
+            support.appendingPathComponent("discord").path,
+            12_000_000,
+            .folder
+        )
+        let sketch = file(
+            "com.bohemiancoding.sketch3",
+            support.appendingPathComponent("com.bohemiancoding.sketch3").path,
+            8_000_000,
+            .folder
+        )
+        let kids: [URL: [FileNode]] = [support: [discord, sketch]]
+        let groups = LeftoverCatalog.groups(
+            childrenOf: { kids[$0] ?? [] },
+            installedIDs: [],
+            home: home
+        )
+        let ids = Set(groups.map(\.bundleID))
+        return ids.contains("com.bohemiancoding.sketch3") && !ids.contains("discord")
+    }
+
+    @MainActor
+    private static func largeFilesFloor() -> Bool {
+        let home = URL(fileURLWithPath: "/Users/test-home", isDirectory: true)
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let big = file("clip.mov", downloads.appendingPathComponent("clip.mov").path, 150_000_000, .file)
+        let small = file("note.txt", downloads.appendingPathComponent("note.txt").path, 12_000, .file)
+        let files = LargeFileCatalog.files(
+            roots: [downloads],
+            childrenOf: { _ in [big, small] },
+            home: home
+        )
+        return files.map(\.url.lastPathComponent) == ["clip.mov"]
+    }
+
+    @MainActor
+    private static func homebrewCommandIsNotTrash() -> Bool {
+        let command = ExternalCommand.brewUninstall(name: "node", zap: true)
+        return command.display == "brew uninstall --zap node"
+            && command.warning.contains("not Trash")
+            && !command.warning.localizedCaseInsensitiveContains("Move to Trash")
     }
 
     private static func appsFixture() -> FileNode {

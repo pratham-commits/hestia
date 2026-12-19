@@ -35,6 +35,10 @@ enum DeletionTests {
         failed += check("mixed list does not trash after a protected hit", mixedListStops())
         failed += check("trashItem actually moves a temp file", liveTrashItem())
         failed += check("protected path never reaches trashItem", liveProtectedSkipped())
+        failed += check("runExternal brew argv", brewArgv())
+        failed += check("runExternal docker volumes argv", dockerVolumesArgv())
+        failed += check("runExternal rejects a shell-y name", brewRejectsShell())
+        failed += check("runExternal warning is not Trash", brewWarnsNotTrash())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -174,5 +178,61 @@ enum DeletionTests {
         } catch {
             return false
         }
+    }
+
+    static func brewArgv() -> Bool {
+        var ran: [String] = []
+        do {
+            _ = try DeletionService.runExternal(
+                .brewUninstall(name: "node", zap: true),
+                executableAt: { _ in URL(fileURLWithPath: "/opt/homebrew/bin/brew") },
+                run: { _, arguments in
+                    ran = arguments
+                    return ""
+                }
+            )
+            return ran == ["uninstall", "--zap", "node"]
+        } catch {
+            return false
+        }
+    }
+
+    static func dockerVolumesArgv() -> Bool {
+        var ran: [String] = []
+        do {
+            _ = try DeletionService.runExternal(
+                .dockerPrune(volumes: true),
+                executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+                run: { _, arguments in
+                    ran = arguments
+                    return ""
+                }
+            )
+            return ran == ["system", "prune", "--volumes"]
+        } catch {
+            return false
+        }
+    }
+
+    static func brewRejectsShell() -> Bool {
+        do {
+            _ = try DeletionService.runExternal(
+                .brewUninstall(name: "node; reboot", zap: false),
+                executableAt: { _ in URL(fileURLWithPath: "/opt/homebrew/bin/brew") },
+                run: { _, _ in
+                    return ""
+                }
+            )
+            return false
+        } catch ExternalRefusal.invalidName {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func brewWarnsNotTrash() -> Bool {
+        let warning = ExternalCommand.brewUninstall(name: "node", zap: true).warning
+        return warning.contains("not Trash") && !warning.localizedCaseInsensitiveContains("Move to Trash")
     }
 }

@@ -39,6 +39,18 @@
 		451733779B6E7A8018AA953C /* ShrineIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShrineIcons.swift; sourceTree = "<group>"; };
 		A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationCatalog.swift; sourceTree = "<group>"; };
 		A11CACE23APPPANE0000001 /* ApplicationsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationsPane.swift; sourceTree = "<group>"; };
+		A11CACE25LEFTCAT0000001 /* LeftoverCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeftoverCatalog.swift; sourceTree = "<group>"; };
+		A11CACE27LEFTPANE000001 /* LeftoversPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeftoversPane.swift; sourceTree = "<group>"; };
+		A11CACE29LARGECAT000001 /* LargeFileCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeFileCatalog.swift; sourceTree = "<group>"; };
+		A11CACE31LARGEPANE00001 /* LargeFilesPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeFilesPane.swift; sourceTree = "<group>"; };
+		A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperJunkCatalog.swift; sourceTree = "<group>"; };
+		A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperJunkPane.swift; sourceTree = "<group>"; };
+		A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewCatalog.swift; sourceTree = "<group>"; };
+		A11CACE39BREWPANE000001 /* HomebrewPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewPane.swift; sourceTree = "<group>"; };
+		A11CACE41PLUGCAT0000001 /* PluginCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginCatalog.swift; sourceTree = "<group>"; };
+		A11CACE43PLUGPANE000001 /* PluginsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PluginsPane.swift; sourceTree = "<group>"; };
+		A11CACE45JOBROWBTN00001 /* JobRowButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobRowButton.swift; sourceTree = "<group>"; };
+		A11CACE47CMDSHEET000001 /* CommandPreviewSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandPreviewSheet.swift; sourceTree = "<group>"; };
 		8F071072374201B0DC3596B1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = wrapper.plist; path = Info.plist; sourceTree = "<group>"; };
 		C0A1B2C3D4E5F60718293A4B /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		7D1043473D55BFA90E8530D3 /* Hestia.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Hestia.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -77,6 +89,18 @@
 		10FF0C18A5FC83E1AD7451FA /* ShrineIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = 451733779B6E7A8018AA953C /* ShrineIcons.swift */; };
 		A11CACE22APPCATAL000002 /* ApplicationCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */; };
 		A11CACE24APPPANE0000002 /* ApplicationsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE23APPPANE0000001 /* ApplicationsPane.swift */; };
+		A11CACE26LEFTCAT0000002 /* LeftoverCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE25LEFTCAT0000001 /* LeftoverCatalog.swift */; };
+		A11CACE28LEFTPANE000002 /* LeftoversPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE27LEFTPANE000001 /* LeftoversPane.swift */; };
+		A11CACE30LARGECAT000002 /* LargeFileCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE29LARGECAT000001 /* LargeFileCatalog.swift */; };
+		A11CACE32LARGEPANE00002 /* LargeFilesPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE31LARGEPANE00001 /* LargeFilesPane.swift */; };
+		A11CACE34DEVJCAT0000002 /* DeveloperJunkCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */; };
+		A11CACE36DEVJPANE000002 /* DeveloperJunkPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */; };
+		A11CACE38BREWCAT0000002 /* HomebrewCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */; };
+		A11CACE40BREWPANE000002 /* HomebrewPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE39BREWPANE000001 /* HomebrewPane.swift */; };
+		A11CACE42PLUGCAT0000002 /* PluginCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE41PLUGCAT0000001 /* PluginCatalog.swift */; };
+		A11CACE44PLUGPANE000002 /* PluginsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE43PLUGPANE000001 /* PluginsPane.swift */; };
+		A11CACE46JOBROWBTN00002 /* JobRowButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE45JOBROWBTN00001 /* JobRowButton.swift */; };
+		A11CACE48CMDSHEET000002 /* CommandPreviewSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CACE47CMDSHEET000001 /* CommandPreviewSheet.swift */; };
 		D0E1F2A3B4C5D6E7F8091A2B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = C0A1B2C3D4E5F60718293A4B /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -127,6 +151,7 @@
 			isa = PBXGroup;
 			children = (
 				A11CACE13DELSERVC000001 /* DeletionService.swift */,
+				A11CACE47CMDSHEET000001 /* CommandPreviewSheet.swift */,
 				A11CACE11PROTECTD000001 /* ProtectedPaths.swift */,
 				A11CACE15TRASHPRV000001 /* TrashPreviewSheet.swift */,
 			);
@@ -147,6 +172,17 @@
 			children = (
 				A11CACE21APPCATAL000001 /* ApplicationCatalog.swift */,
 				A11CACE23APPPANE0000001 /* ApplicationsPane.swift */,
+				A11CACE33DEVJCAT0000001 /* DeveloperJunkCatalog.swift */,
+				A11CACE35DEVJPANE000001 /* DeveloperJunkPane.swift */,
+				A11CACE37BREWCAT0000001 /* HomebrewCatalog.swift */,
+				A11CACE39BREWPANE000001 /* HomebrewPane.swift */,
+				A11CACE45JOBROWBTN00001 /* JobRowButton.swift */,
+				A11CACE29LARGECAT000001 /* LargeFileCatalog.swift */,
+				A11CACE31LARGEPANE00001 /* LargeFilesPane.swift */,
+				A11CACE25LEFTCAT0000001 /* LeftoverCatalog.swift */,
+				A11CACE27LEFTPANE000001 /* LeftoversPane.swift */,
+				A11CACE41PLUGCAT0000001 /* PluginCatalog.swift */,
+				A11CACE43PLUGPANE000001 /* PluginsPane.swift */,
 			);
 			path = Jobs;
 			sourceTree = "<group>";
@@ -205,6 +241,7 @@
 				A11CACE12PROTECTD000002 /* ProtectedPaths.swift in Sources */,
 				A11CACE14DELSERVC000002 /* DeletionService.swift in Sources */,
 				A11CACE16TRASHPRV000002 /* TrashPreviewSheet.swift in Sources */,
+				A11CACE48CMDSHEET000002 /* CommandPreviewSheet.swift in Sources */,
 				A11CACE02FILEIDENT000002 /* FileIdentity.swift in Sources */,
 				A11CACE04SIZECACHE000002 /* SizeCache.swift in Sources */,
 				A11CACE06FSEVENTSS000002 /* FolderChangeStream.swift in Sources */,
@@ -232,6 +269,17 @@
 				10FF0C18A5FC83E1AD7451FA /* ShrineIcons.swift in Sources */,
 				A11CACE22APPCATAL000002 /* ApplicationCatalog.swift in Sources */,
 				A11CACE24APPPANE0000002 /* ApplicationsPane.swift in Sources */,
+				A11CACE26LEFTCAT0000002 /* LeftoverCatalog.swift in Sources */,
+				A11CACE28LEFTPANE000002 /* LeftoversPane.swift in Sources */,
+				A11CACE30LARGECAT000002 /* LargeFileCatalog.swift in Sources */,
+				A11CACE32LARGEPANE00002 /* LargeFilesPane.swift in Sources */,
+				A11CACE34DEVJCAT0000002 /* DeveloperJunkCatalog.swift in Sources */,
+				A11CACE36DEVJPANE000002 /* DeveloperJunkPane.swift in Sources */,
+				A11CACE38BREWCAT0000002 /* HomebrewCatalog.swift in Sources */,
+				A11CACE40BREWPANE000002 /* HomebrewPane.swift in Sources */,
+				A11CACE42PLUGCAT0000002 /* PluginCatalog.swift in Sources */,
+				A11CACE44PLUGPANE000002 /* PluginsPane.swift in Sources */,
+				A11CACE46JOBROWBTN00002 /* JobRowButton.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

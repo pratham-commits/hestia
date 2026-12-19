@@ -45,7 +45,7 @@ enum JobSection: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// Whether this milestone implements the job.
-    var isBuilt: Bool { self == .storage || self == .applications }
+    var isBuilt: Bool { true }
 }
 
 /// Map versus Finder-style list.
@@ -129,6 +129,33 @@ final class AppState {
     @ObservationIgnored private var measuredAppURLs: Set<URL> = []
     /// Background bundle-size walk for the Applications job.
     @ObservationIgnored private var appSizeTask: Task<Void, Never>?
+    /// Large files list from the tree plus a bounded disk walk.
+    var largeFiles: [LargeFile] = []
+    /// True while the Large files walk is running.
+    var isListingLargeFiles = false
+    /// Developer junk rows from known paths and named folders.
+    var developerJunk: [DeveloperJunkHit] = []
+    /// True while the Developer junk walk is running.
+    var isListingDeveloperJunk = false
+    /// Homebrew packages from `brew list`.
+    var homebrewPackages: [HomebrewPackage] = []
+    /// `brew --prefix`.
+    var homebrewPrefix: URL = HomebrewCatalog.defaultPrefix
+    /// Why `brew list` failed, if it did.
+    var homebrewError: String?
+    /// True while `brew list` is running.
+    var isListingHomebrew = false
+    /// Homebrew or Docker command waiting on the preview sheet.
+    var commandPreview: ExternalCommand?
+    /// True while the external command is running.
+    var commandBusy = false
+    /// Failure copy shown on the command sheet.
+    var commandError: String?
+    /// True after the first confirm, before Run.
+    var commandAwaitingSecondConfirm = false
+    @ObservationIgnored private var largeFilesTask: Task<Void, Never>?
+    @ObservationIgnored private var developerJunkTask: Task<Void, Never>?
+    @ObservationIgnored private var homebrewTask: Task<Void, Never>?
 
     /// Folders written during the first scan. For the wait screen.
     var scanFolderCount = 0
@@ -411,11 +438,25 @@ final class AppState {
     func openJob(_ job: JobSection) {
         if self.job == job { return }
         cancelTrash()
+        cancelCommand()
         leaveSelecting()
         selectedURL = nil
         self.job = job
-        if job == .applications {
+        switch job {
+        case .applications:
             prepareApplicationsJob()
+        case .leftovers:
+            prepareLeftoversJob()
+        case .largeFiles:
+            prepareLargeFilesJob()
+        case .developer:
+            prepareDeveloperJob()
+        case .homebrew:
+            prepareHomebrewJob()
+        case .plugins:
+            preparePluginsJob()
+        case .storage:
+            break
         }
     }
 
@@ -538,6 +579,287 @@ final class AppState {
         }
     }
 
+    /// Lists leftover Library folders from the existing tree.
+    func prepareLeftoversJob() {
+        prepareApplicationsJob()
+        for root in LeftoverCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: root.url,
+                prefetchNextLevel: false,
+                force: false,
+                childLimit: nil
+            )
+        }
+    }
+
+    /// Re-lists leftover folders.
+    func refreshLeftovers() {
+        for root in LeftoverCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: root.url,
+                prefetchNextLevel: false,
+                force: true,
+                childLimit: nil
+            )
+        }
+    }
+
+    /// Leftover hits grouped by gone-app bundle ID.
+    ///
+    /// - Complexity: O(n) in the children of the known Library folders.
+    var leftoverGroups: [LeftoverGroup] {
+        _ = treeRevision
+        let installed = Set(installedApps.compactMap(\.bundleIdentifier))
+        return LeftoverCatalog.groups(
+            childrenOf: { children(of: $0) },
+            installedIDs: installed,
+            sizeOf: { sizeOf($0) }
+        )
+    }
+
+    /// Whether any leftover folder is still listing.
+    var isListingLeftovers: Bool {
+        LeftoverCatalog.searchRoots().contains { listingFolders.contains($0.url) }
+    }
+
+    /// Lists Downloads, Shared, and the trash lab, then walks them for 100 MB files.
+    func prepareLargeFilesJob() {
+        for url in LargeFileCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: url,
+                prefetchNextLevel: false,
+                force: false,
+                childLimit: nil
+            )
+        }
+        refreshLargeFiles()
+    }
+
+    /// Rebuilds the Large files list from the tree and a bounded disk walk.
+    func refreshLargeFiles() {
+        largeFilesTask?.cancel()
+        isListingLargeFiles = true
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let roots = LargeFileCatalog.searchRoots()
+        let treeHits = LargeFileCatalog.files(
+            roots: roots,
+            childrenOf: { children(of: $0) },
+            home: home
+        )
+        largeFiles = LargeFileCatalog.ranked(treeHits)
+        largeFilesTask = Task.detached { [weak self] in
+            let disk = LargeFileCatalog.filesOnDisk(roots: roots, home: home)
+            await self?.applyLargeFiles(disk)
+        }
+    }
+
+    /// Merges a disk walk into the Large files list.
+    private func applyLargeFiles(_ disk: [LargeFile]) {
+        largeFiles = LargeFileCatalog.ranked(largeFiles + disk)
+        isListingLargeFiles = false
+    }
+
+    /// Lists known developer paths and walks the lab plus `~/prods` for named junk.
+    func prepareDeveloperJob() {
+        for url in DeveloperJunkCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: url,
+                prefetchNextLevel: false,
+                force: false,
+                childLimit: nil,
+                includeHidden: DeveloperJunkCatalog.shouldListHidden(of: url)
+            )
+        }
+        refreshDeveloperJunk()
+    }
+
+    /// Rebuilds the Developer junk list.
+    func refreshDeveloperJunk() {
+        developerJunkTask?.cancel()
+        isListingDeveloperJunk = true
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let treeHits = DeveloperJunkCatalog.hits(
+            childrenOf: { children(of: $0) },
+            sizeOf: { sizeOf($0) },
+            exists: { FileManager.default.fileExists(atPath: $0.path) },
+            home: home
+        )
+        developerJunk = treeHits
+        developerJunkTask = Task.detached { [weak self] in
+            let disk = DeveloperJunkCatalog.hitsOnDisk(home: home)
+            await self?.applyDeveloperJunk(disk)
+        }
+    }
+
+    /// Merges a disk walk into the Developer junk list.
+    private func applyDeveloperJunk(_ disk: [DeveloperJunkHit]) {
+        var merged = developerJunk
+        var seen = Set(merged.map { ApplicationCatalog.normalizedPath($0.url) })
+        for hit in disk {
+            let path = ApplicationCatalog.normalizedPath(hit.url)
+            if seen.contains(path) { continue }
+            seen.insert(path)
+            merged.append(hit)
+        }
+        developerJunk = merged.sorted { lhs, rhs in
+            if lhs.size != rhs.size { return lhs.size > rhs.size }
+            return lhs.url.path < rhs.url.path
+        }
+        isListingDeveloperJunk = false
+    }
+
+    /// Reads `brew list`. Does not uninstall.
+    func prepareHomebrewJob() {
+        refreshHomebrew()
+    }
+
+    /// Reloads formulae and casks from Homebrew.
+    func refreshHomebrew() {
+        homebrewTask?.cancel()
+        isListingHomebrew = true
+        homebrewError = nil
+        homebrewTask = Task.detached { [weak self] in
+            let loaded = HomebrewCatalog.loadFromBrew()
+            await self?.applyHomebrew(loaded)
+        }
+    }
+
+    /// Applies a `brew list` result on the main actor.
+    private func applyHomebrew(
+        _ loaded: (packages: [HomebrewPackage], prefix: URL, error: String?)
+    ) {
+        homebrewPackages = loaded.packages.map { package in
+            var next = package
+            next.size = sizeOf(
+                HomebrewCatalog.installURL(
+                    kind: package.kind,
+                    name: package.name,
+                    prefix: loaded.prefix
+                )
+            )
+            return next
+        }
+        homebrewPrefix = loaded.prefix
+        homebrewError = loaded.error
+        isListingHomebrew = false
+    }
+
+    /// Lists user-domain plugin folders.
+    func preparePluginsJob() {
+        prepareApplicationsJob()
+        for root in PluginCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: root.url,
+                prefetchNextLevel: false,
+                force: false,
+                childLimit: nil
+            )
+        }
+    }
+
+    /// Re-lists plugin folders.
+    func refreshPlugins() {
+        for root in PluginCatalog.searchRoots() {
+            revealImmediateChildren(
+                of: root.url,
+                prefetchNextLevel: false,
+                force: true,
+                childLimit: nil
+            )
+        }
+    }
+
+    /// Named user-domain plugins from the scan tree.
+    ///
+    /// - Complexity: O(n) in the children of the user plugin folders.
+    var pluginItems: [PluginItem] {
+        _ = treeRevision
+        let installed = Set(installedApps.compactMap(\.bundleIdentifier))
+        return PluginCatalog.items(
+            childrenOf: { children(of: $0) },
+            installedIDs: installed,
+            sizeOf: { sizeOf($0) }
+        )
+    }
+
+    /// Whether any plugin folder is still listing.
+    var isListingPlugins: Bool {
+        PluginCatalog.searchRoots().contains { listingFolders.contains($0.url) }
+    }
+
+    /// Size from the tree node or the size cache.
+    func sizeOf(_ url: URL) -> Int64 {
+        if let node = node(at: url), node.size > 0 { return node.size }
+        if let row = try? sizeCache?.folder(at: url), row.size > 0 { return row.size }
+        return 0
+    }
+
+    /// Node for a job row. Inserts a placeholder when the map has not listed it.
+    func jobNode(url: URL, size: Int64, kind: NodeKind) -> FileNode {
+        if let existing = node(at: url) { return existing }
+        let made = FileNode.jobItem(url: url, size: size, kind: kind)
+        nodes[url] = made
+        return made
+    }
+
+    /// Opens the Homebrew / Docker command sheet. Not Trash.
+    func beginCommand(_ command: ExternalCommand) {
+        commandError = nil
+        commandBusy = false
+        commandAwaitingSecondConfirm = false
+        commandPreview = command
+    }
+
+    /// Closes the command sheet without running anything.
+    func cancelCommand() {
+        commandPreview = nil
+        commandBusy = false
+        commandError = nil
+        commandAwaitingSecondConfirm = false
+    }
+
+    /// First confirm: show the second warning. Does not run the command.
+    func requestCommandRun() {
+        guard commandPreview != nil, !commandBusy else { return }
+        commandAwaitingSecondConfirm = true
+        commandError = nil
+    }
+
+    /// Second confirm: run the allowed command through DeletionService.
+    func confirmCommandRun() {
+        guard let command = commandPreview, !commandBusy else { return }
+        commandBusy = true
+        commandError = nil
+        Task { @MainActor in
+            do {
+                _ = try await Task.detached(priority: .userInitiated) {
+                    try DeletionService.runExternal(command)
+                }.value
+                commandPreview = nil
+                commandBusy = false
+                commandAwaitingSecondConfirm = false
+            } catch let refusal as ExternalRefusal {
+                commandBusy = false
+                commandError = commandMessage(refusal)
+            } catch {
+                commandBusy = false
+                commandError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Copy for a refused external command.
+    private func commandMessage(_ refusal: ExternalRefusal) -> String {
+        switch refusal {
+        case .invalidName(let name):
+            return "\(name) is not a package name Hestia will pass to brew."
+        case .missingTool(let tool):
+            return "\(tool) is not installed."
+        case .failed(let message):
+            return message
+        }
+    }
+
     /// Adds or removes `node` from the Trash selection. Does not nest.
     /// Clicking an already-selected item drops only that item.
     func toggleSelection(of node: FileNode) {
@@ -622,22 +944,34 @@ final class AppState {
     /// Opens the preview sheet for every trashable node in `nodes`.
     /// Protected paths stay out of the list — the denylist still blocks them.
     func beginTrash(of nodes: [FileNode]) {
-        let whereFrom: String
-        switch job {
-        case .applications:
-            whereFrom = "Selected in Applications"
-        case .storage:
-            whereFrom = viewMode == .list ? "Selected in the list" : "Selected on the storage map"
-        default:
-            whereFrom = "Selected"
-        }
         let items = nodes.filter { canTrash($0) }.map { node in
-            TrashItem(url: node.url, name: node.name, size: node.size, why: whereFrom)
+            TrashItem(url: node.url, name: node.name, size: node.size, why: trashWhy(for: node.url))
         }
         guard !items.isEmpty else { return }
         trashError = nil
         trashBusy = false
         trashPreview = items
+    }
+
+    /// Why this path is on the Trash sheet for the current job.
+    private func trashWhy(for url: URL) -> String {
+        switch job {
+        case .applications:
+            return "Selected in Applications"
+        case .storage:
+            return viewMode == .list ? "Selected in the list" : "Selected on the storage map"
+        case .leftovers:
+            return leftoverGroups.flatMap(\.hits).first { $0.url == url }?.whyLine
+                ?? "bundle ID equals this folder or file name · app not installed"
+        case .largeFiles:
+            return "100 MB or larger"
+        case .developer:
+            return developerJunk.first { $0.url == url }?.whyLine ?? "named developer folder"
+        case .plugins:
+            return pluginItems.first { $0.url == url }?.whyLine ?? "User-domain plugin or service"
+        case .homebrew:
+            return "Selected"
+        }
     }
 
     /// Closes the preview without moving anything.
@@ -702,6 +1036,8 @@ final class AppState {
             ancestor = storedParent(of: parent)
         }
         let wasCurrent = currentURL == url || isUnder(currentURL, parent: url)
+        largeFiles.removeAll { $0.url == url }
+        developerJunk.removeAll { $0.url == url }
         removeSubtree(url)
         nested.remove(url)
         nested = nested.filter { !isUnder($0, parent: url) }
@@ -867,7 +1203,8 @@ final class AppState {
         of url: URL,
         prefetchNextLevel: Bool,
         force: Bool = false,
-        childLimit: Int? = DirectoryWalk.immediateChildLimit
+        childLimit: Int? = DirectoryWalk.immediateChildLimit,
+        includeHidden: Bool = false
     ) {
         if url == HestiaURLs.volumes { return }
         if !force, listedFolders.contains(url) {
@@ -881,8 +1218,13 @@ final class AppState {
         let generation = scanGeneration
         let shouldPrefetch = prefetchNextLevel
         let limit = childLimit
+        let hidden = includeHidden
         Task.detached(priority: .userInitiated) { [weak self] in
-            let listing = DirectoryWalk.listImmediate(url: url, childLimit: limit)
+            let listing = DirectoryWalk.listImmediate(
+                url: url,
+                childLimit: limit,
+                includeHidden: hidden
+            )
             if let self, let cache = await self.sizeCache {
                 let kind = await self.nodes[url]?.kind
                 if kind == .folder {
