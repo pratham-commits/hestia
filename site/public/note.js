@@ -56,10 +56,7 @@
       note.value = "";
       setControl(idle);
       const url = typeof body.url === "string" && issueUrl.test(body.url) ? body.url : "";
-      if (url) {
-        showReport(url);
-        window.open(url, "_blank", "noopener");
-      }
+      if (url) showReport(url);
     } catch {
       setControl("Could not send.");
     }
