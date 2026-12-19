@@ -95,6 +95,7 @@ enum LayoutSelfTest {
         failed += check("enter does not remeasure before listing", enterDoesNotRemeasure())
         failed += check("ownership paints a Library folder as its app", ownershipMapPaintsOwner())
         failed += check("ownership legend names the app", ownershipLegendRenders())
+        failed += check("ownership index is reused across lookups", ownershipIndexIsReused())
         return failed == 0
     }
 
@@ -1147,6 +1148,20 @@ enum LayoutSelfTest {
         return index.owner(of: slackURL)?.appName == "Slack"
             && index.owner(of: cachesURL) == nil
             && view.tiles.contains { $0.node.name == "Slack" }
+    }
+
+    @MainActor
+    private static func ownershipIndexIsReused() -> Bool {
+        let state = AppState()
+        state.installTestTree(appsFixture())
+        let pages = URL(fileURLWithPath: "/Applications/Pages.app")
+        guard state.owner(of: pages) != nil else { return false }
+        let start = Date()
+        var hits = 0
+        for _ in 0..<200 {
+            if state.owner(of: pages) != nil { hits += 1 }
+        }
+        return hits == 200 && Date().timeIntervalSince(start) < 0.25
     }
 
     @MainActor

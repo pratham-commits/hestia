@@ -31,8 +31,9 @@ struct FolderOwner: Hashable, Sendable {
 
 /// Longest-prefix lookup from installed apps onto known Library paths.
 struct OwnershipIndex: Sendable {
-    /// Prefixes longest-first: path → owner.
-    private var prefixes: [(path: String, owner: FolderOwner)]
+    /// Exact claimed paths. Lookup walks from the URL toward `/` so a nested
+    /// folder hits the longest prefix without scanning every app.
+    private var prefixes: [String: FolderOwner]
     /// Bundle ID → owner, for last-component matches inside Library.
     private var ownersByID: [String: FolderOwner]
     /// Lowercased display name → owner, only under Support and Caches.
@@ -44,7 +45,7 @@ struct OwnershipIndex: Sendable {
 
     /// Empty index. Tests start here and `make` fills it.
     static let empty = OwnershipIndex(
-        prefixes: [],
+        prefixes: [:],
         ownersByID: [:],
         ownersByName: [:],
         libraryRoots: [],
@@ -62,7 +63,7 @@ struct OwnershipIndex: Sendable {
         home: URL = FileManager.default.homeDirectoryForCurrentUser,
         lab: URL = HestiaURLs.trashLab
     ) -> OwnershipIndex {
-        var prefixes: [(String, FolderOwner)] = []
+        var prefixes: [String: FolderOwner] = [:]
         var ownersByID: [String: FolderOwner] = [:]
         var ownersByName: [String: FolderOwner] = [:]
         let libraries = libraryRoots(home: home, lab: lab)
@@ -76,19 +77,18 @@ struct OwnershipIndex: Sendable {
             )
             ownersByID[bundleID] = owner
             ownersByName[app.name.lowercased()] = owner
-            prefixes.append((ApplicationCatalog.normalizedPath(app.url), owner))
+            prefixes[ApplicationCatalog.normalizedPath(app.url)] = owner
             for root in libraries {
-                prefixes.append((root + "/" + bundleID, owner))
-                prefixes.append((root + "/group." + bundleID, owner))
+                prefixes[root + "/" + bundleID] = owner
+                prefixes[root + "/group." + bundleID] = owner
             }
             for root in named {
-                prefixes.append((root + "/" + app.name, owner))
+                prefixes[root + "/" + app.name] = owner
             }
             for path in companionPaths(bundleID: bundleID, libraries: libraries) {
-                prefixes.append((path, owner))
+                prefixes[path] = owner
             }
         }
-        prefixes.sort { $0.0.count > $1.0.count }
         return OwnershipIndex(
             prefixes: prefixes,
             ownersByID: ownersByID,
@@ -99,15 +99,26 @@ struct OwnershipIndex: Sendable {
     }
 
     /// Owner of `url`, or `nil` when no installed app claims it.
+    ///
+    /// - Complexity: O(depth of `url`). Does not scan every installed app.
     func owner(of url: URL) -> FolderOwner? {
         let path = ApplicationCatalog.normalizedPath(url)
-        for item in prefixes {
-            if path == item.path || path.hasPrefix(item.path + "/") {
-                return item.owner
-            }
+        var cursor = path
+        while true {
+            if let owner = prefixes[cursor] { return owner }
+            guard let parent = Self.parentPath(cursor) else { break }
+            cursor = parent
         }
         guard isUnderLibrary(path) else { return nil }
         return ownerFromLastComponent(url.lastPathComponent, path: path)
+    }
+
+    /// Parent of a normalized path. `nil` at `/`.
+    private static func parentPath(_ path: String) -> String? {
+        if path == "/" { return nil }
+        guard let slash = path.lastIndex(of: "/") else { return nil }
+        if slash == path.startIndex { return "/" }
+        return String(path[..<slash])
     }
 
     /// Last-component match inside a known Library folder.
