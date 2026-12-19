@@ -2,12 +2,8 @@
 import Site from "../layouts/Site.astro";
 ---
 
-<Site
-  title="Give feedback · Hestia"
-  description="Send a private note about Hestia. It is not posted on GitHub."
->
+<Site title="Give feedback · Hestia" description="Send a short note about Hestia.">
   <h2>Give feedback</h2>
-  <p class="intro">A private note. Not posted on GitHub.</p>
   <form class="feedback" data-note="/api/feedback">
     <label class="vh" for="feedback-note">Your note</label>
     <textarea

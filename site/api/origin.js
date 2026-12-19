@@ -5,6 +5,9 @@ const jsonHeaders = {
 
 const MAX_MESSAGE = 4000;
 const TITLE_MAX = 80;
+const RATE_MAX = 5;
+const RATE_WINDOW_MS = 10 * 60 * 1000;
+const rateHits = new Map();
 
 function send(res, status, body) {
   res.setHeader("Cache-Control", jsonHeaders["cache-control"]);
@@ -49,6 +52,50 @@ function parseMessage(body) {
   return { message };
 }
 
+function clientIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "");
+  const first = forwarded.split(",")[0].trim();
+  if (first) return first;
+  const real = String(req.headers["x-real-ip"] || "").trim();
+  if (real) return real;
+  return String(req.socket?.remoteAddress || "unknown");
+}
+
+function pruneRateHits(now) {
+  if (rateHits.size < 400) return;
+  for (const [key, row] of rateHits) {
+    if (now - row.start >= RATE_WINDOW_MS) rateHits.delete(key);
+  }
+}
+
+function resetRateLimitForTests() {
+  rateHits.clear();
+}
+
+function rateLimit(req) {
+  const ip = clientIp(req);
+  const now = Date.now();
+  pruneRateHits(now);
+  let row = rateHits.get(ip);
+  if (!row || now - row.start >= RATE_WINDOW_MS) {
+    row = { start: now, count: 0 };
+    rateHits.set(ip, row);
+  }
+  row.count += 1;
+  if (row.count > RATE_MAX) {
+    return {
+      limited: true,
+      retryAfter: Math.max(1, Math.ceil((row.start + RATE_WINDOW_MS - now) / 1000)),
+    };
+  }
+  return { limited: false };
+}
+
+function sendLimited(res, retryAfter) {
+  res.setHeader("Retry-After", String(retryAfter));
+  send(res, 429, { ok: false });
+}
+
 function titleFrom(message, fallback = "Report") {
   const line = message.split("\n").find((row) => row.trim()) || fallback;
   const text = line.trim();
@@ -58,11 +105,15 @@ function titleFrom(message, fallback = "Report") {
 
 export {
   MAX_MESSAGE,
+  RATE_MAX,
   TITLE_MAX,
   allowedOrigin,
   jsonHeaders,
   parseMessage,
+  rateLimit,
   readJson,
+  resetRateLimitForTests,
   send,
+  sendLimited,
   titleFrom,
 };
