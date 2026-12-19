@@ -1,36 +1,16 @@
 // Server-only. Reads NOTION_TOKEN and NOTION_DATABASE_ID.
 // Writes one private Notion row. Never lists feedback.
 
+import {
+  allowedOrigin,
+  parseMessage,
+  readJson,
+  send,
+  titleFrom,
+} from "./origin.js";
+
 const NOTION_VERSION = "2025-09-03";
-const MAX_MESSAGE = 4000;
-const TITLE_MAX = 80;
 const RICH_TEXT_MAX = 2000;
-
-const jsonHeaders = {
-  "content-type": "application/json; charset=utf-8",
-  "cache-control": "no-store",
-};
-
-function send(res, status, body) {
-  res.setHeader("Cache-Control", jsonHeaders["cache-control"]);
-  res.status(status).json(body);
-}
-
-function allowedOrigin(req) {
-  const origin = req.headers.origin;
-  if (!origin) return false;
-  try {
-    const url = new URL(origin);
-    const host = String(req.headers.host || "");
-    if (host && url.host === host) return true;
-    return (
-      url.hostname === "hestia-mac.vercel.app" ||
-      url.hostname === "hestia-ruddy.vercel.app"
-    );
-  } catch {
-    return false;
-  }
-}
 
 function notionHeaders(token) {
   return {
@@ -48,41 +28,12 @@ function notionId(raw) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function titleFrom(message) {
-  const line = message.split("\n").find((row) => row.trim()) || "Feedback";
-  const text = line.trim();
-  if (text.length <= TITLE_MAX) return text;
-  return `${text.slice(0, TITLE_MAX - 1).trimEnd()}…`;
-}
-
 function richTextChunks(message) {
   const chunks = [];
   for (let i = 0; i < message.length; i += RICH_TEXT_MAX) {
     chunks.push(message.slice(i, i + RICH_TEXT_MAX));
   }
   return chunks.length > 0 ? chunks : [""];
-}
-
-async function readJson(req) {
-  if (req.body && typeof req.body === "object") return req.body;
-  if (typeof req.body === "string" && req.body) {
-    return JSON.parse(req.body);
-  }
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  const raw = Buffer.concat(chunks).toString("utf8");
-  if (!raw) return {};
-  return JSON.parse(raw);
-}
-
-function parseMessage(body) {
-  if (body && typeof body.website === "string" && body.website.trim()) {
-    return { skip: true };
-  }
-  const message = typeof body?.message === "string" ? body.message.trim() : "";
-  if (message.length < 2) return { error: "message" };
-  if (message.length > MAX_MESSAGE) return { error: "message" };
-  return { message };
 }
 
 function pageChildren(message) {
@@ -128,7 +79,7 @@ async function writeToDataSource(token, dataSourceId, message) {
     parent: { type: "data_source_id", data_source_id: dataSourceId },
     properties: {
       [titleKey]: {
-        title: [{ type: "text", text: { content: titleFrom(message) } }],
+        title: [{ type: "text", text: { content: titleFrom(message, "Feedback") } }],
       },
     },
     children: pageChildren(message),
@@ -155,7 +106,7 @@ async function writeNotion(token, rawId, message) {
     parent: { page_id: id },
     properties: {
       title: {
-        title: [{ type: "text", text: { content: titleFrom(message) } }],
+        title: [{ type: "text", text: { content: titleFrom(message, "Feedback") } }],
       },
     },
     children: pageChildren(message),

@@ -250,32 +250,17 @@ a {
   margin: 0;
 }
 
-.foot p + p,
-.foot form + p {
+.foot p + p {
   margin-top: 0.55rem;
 }
 
-.foot a,
-.quiet {
+.foot a {
   color: var(--muted);
-}
-
-.quiet {
-  appearance: none;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  cursor: pointer;
   text-decoration: underline;
 }
 
 .feedback {
-  margin: 0.85rem 0 0;
-}
-
-.feedback[hidden] {
-  display: none;
+  margin: 0 0 2.25rem;
 }
 
 .feedback textarea {
@@ -313,14 +298,6 @@ a {
 .feedback [type="submit"]:disabled {
   opacity: 0.6;
   cursor: default;
-}
-
-.feedback-status:empty {
-  display: none;
-}
-
-.feedback-status {
-  margin: 0.55rem 0 0;
 }
 
 .vh,

@@ -10,6 +10,8 @@ License: PolyForm Noncommercial 1.0.0. Personal use is allowed. Selling is not.
 
 - [Home](https://hestia-mac.vercel.app/): Download the latest disk image
 - [Versions](https://hestia-mac.vercel.app/versions): Every release and what changed
+- [Facing issues](https://hestia-mac.vercel.app/issues): Public report. No GitHub account needed
+- [Give feedback](https://hestia-mac.vercel.app/feedback): Private note, not posted on GitHub
 
 ## Source
 
