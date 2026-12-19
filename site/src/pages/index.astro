@@ -1,0 +1,75 @@
+---
+import Site from "../layouts/Site.astro";
+import {
+  downloadLabel,
+  githubDownloadSum,
+  latestFromCatalog,
+  listCatalog,
+} from "../lib/release";
+
+const catalog = await listCatalog();
+const dmg = latestFromCatalog(catalog);
+const total = githubDownloadSum(catalog);
+---
+
+<Site>
+  <p class="intro">
+    Open a map of the disk. Find leftovers of gone apps. Move files to Trash.
+  </p>
+
+  <div class="panel">
+    <a
+      class="download"
+      href={dmg.url}
+      data-file={dmg.file}
+      data-version={dmg.version}>Download for Mac</a
+    >
+    <p class="meta">Apple Silicon. macOS 14 or later. {dmg.version}.</p>
+    <p class="file">{dmg.file}</p>
+    <p class="tally">
+      <span data-total-downloads>{downloadLabel(total)}</span>
+      ·
+      <a href="/versions">All versions</a>
+    </p>
+  </div>
+
+  <h2>What it does</h2>
+  <div class="jobs">
+    <article>
+      <h3>Map</h3>
+      <p>
+        A picture of the disk. Click a folder to go in. It can show which app a
+        folder belongs to.
+      </p>
+    </article>
+    <article>
+      <h3>Applications</h3>
+      <p>The apps in Applications.</p>
+    </article>
+    <article>
+      <h3>Leftovers</h3>
+      <p>Files left after you remove an app.</p>
+    </article>
+    <article>
+      <h3>Large files</h3>
+      <p>Files 100 MB or larger.</p>
+    </article>
+    <article>
+      <h3>Developer junk</h3>
+      <p>Old caches from coding tools.</p>
+    </article>
+    <article>
+      <h3>Homebrew</h3>
+      <p>What Homebrew installed. Uninstall uses Homebrew.</p>
+    </article>
+    <article>
+      <h3>Plugins</h3>
+      <p>Things that start with the Mac, like login items.</p>
+    </article>
+  </div>
+
+  <p class="foot">
+    <a href="https://github.com/pratham-commits/hestia">Source</a>
+    · PolyForm Noncommercial 1.0.0. Personal use is allowed. Selling is not.
+  </p>
+</Site>
