@@ -22,9 +22,10 @@ const showBack = path !== "/";
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="icon" href="/hearth-light.png" />
-    <link rel="icon" href="/hearth-dark.png" media="(prefers-color-scheme: dark)" />
-    <link rel="apple-touch-icon" href="/hearth-light.png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
     <header class="bar">
@@ -35,7 +36,14 @@ const showBack = path !== "/";
           ) : null
         }
         <a class="brand" href="/">
-          <span class="brand-mark" aria-hidden="true"></span>
+          <img
+            class="brand-mark"
+            src="/favicon-32.png"
+            srcset="/app-icon.png 2x"
+            width="28"
+            height="28"
+            alt=""
+          />
           Hestia
         </a>
       </div>
