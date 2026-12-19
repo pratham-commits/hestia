@@ -31,6 +31,8 @@ enum LayoutSelfTest {
         failed += check("nested children stay inside parent tile", nestInside())
         failed += check("outer tiles still fit after nest", nestKeepsViewport())
         failed += check("single click nests, does not enter", clickNests())
+        failed += check("double click enters without nesting", doubleClickEntersWithoutNesting())
+        failed += check("second click cancels pending nest", doubleClickCancelsPendingNest())
         failed += check("command click selects, does not nest", commandClickSelects())
         failed += check("select mode click does not nest", selectModeDoesNotNest())
         failed += check("second select click drops that item", selectClickDeselects())
@@ -185,8 +187,40 @@ enum LayoutSelfTest {
         guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
         let point = CGPoint(x: users.frame.midX, y: users.frame.midY)
         view.handleClick(at: point, clickCount: 1)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        waitForSingleClick()
         return nestedURL?.path == "/Users" && enteredURL == nil
+    }
+
+    private static func doubleClickEntersWithoutNesting() -> Bool {
+        let root = fixture()
+        let view = makeView(root: root)
+        var nestedURL: URL?
+        var enteredURL: URL?
+        view.onNest = { nestedURL = $0.url }
+        view.onEnter = { enteredURL = $0.url }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        let point = CGPoint(x: users.frame.midX, y: users.frame.midY)
+        view.handleClick(at: point, clickCount: 2)
+        return enteredURL?.path == "/Users" && nestedURL == nil
+    }
+
+    private static func doubleClickCancelsPendingNest() -> Bool {
+        let root = fixture()
+        let view = makeView(root: root)
+        var nestedURL: URL?
+        var enteredURL: URL?
+        view.onNest = { nestedURL = $0.url }
+        view.onEnter = { enteredURL = $0.url }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        let point = CGPoint(x: users.frame.midX, y: users.frame.midY)
+        view.handleClick(at: point, clickCount: 1)
+        view.handleClick(at: point, clickCount: 2)
+        waitForSingleClick()
+        return enteredURL?.path == "/Users" && nestedURL == nil
+    }
+
+    private static func waitForSingleClick() {
+        RunLoop.main.run(until: Date().addingTimeInterval(FolderClickTiming.singleClickDelay + 0.08))
     }
 
     private static func commandClickSelects() -> Bool {
@@ -199,7 +233,7 @@ enum LayoutSelfTest {
         guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
         let point = CGPoint(x: users.frame.midX, y: users.frame.midY)
         view.handleClick(at: point, clickCount: 1, commandKey: true)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        waitForSingleClick()
         return selected?.name == "Users" && nestedURL == nil
     }
 
@@ -214,7 +248,7 @@ enum LayoutSelfTest {
         guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
         let point = CGPoint(x: users.frame.midX, y: users.frame.midY)
         view.handleClick(at: point, clickCount: 1)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        waitForSingleClick()
         return selected?.name == "Users" && nestedURL == nil
     }
 

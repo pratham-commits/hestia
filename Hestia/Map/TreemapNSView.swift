@@ -5,6 +5,14 @@
 
 internal import AppKit
 
+/// Shared pause so a double-click can cancel nest or list-expand.
+enum FolderClickTiming {
+    /// Wait this long before treating a click as a single-click nest.
+    static var singleClickDelay: TimeInterval {
+        NSEvent.doubleClickInterval + 0.05
+    }
+}
+
 /// AppKit view that draws packed tiles and handles nest / enter clicks.
 final class TreemapNSView: NSView {
     /// One on-screen tile, possibly with nested children.
@@ -121,6 +129,7 @@ final class TreemapNSView: NSView {
 
         if hit.inMinus {
             clickWork?.cancel()
+            clickWork = nil
             onCollapse?(hit.tile.node.url)
             return
         }
@@ -128,10 +137,8 @@ final class TreemapNSView: NSView {
         if clickCount >= 2 {
             clickWork?.cancel()
             clickWork = nil
-            if hit.tile.expanded, hit.inHeader {
+            if hit.tile.node.isDirectory {
                 onEnter?(hit.tile.node)
-            } else if hit.tile.node.isDirectory {
-                onNest?(hit.tile.node)
             }
             return
         }
@@ -152,7 +159,7 @@ final class TreemapNSView: NSView {
             }
         }
         clickWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + FolderClickTiming.singleClickDelay, execute: work)
     }
 
     override func resetCursorRects() {

@@ -140,21 +140,20 @@ private struct ListRow: View {
     }
 
     private func handleClick() {
-        // Two quick clicks are a double-click. We wait a beat before treating
-        // a click as "expand" so the second click can cancel that.
-        if let clickWork {
-            clickWork.cancel()
-            self.clickWork = nil
+        // Two quick clicks are a double-click. Wait the system interval
+        // before expanding so the second click can enter instead.
+        let count = NSApp.currentEvent?.clickCount ?? 1
+        if count >= 2 || clickWork != nil {
+            clickWork?.cancel()
+            clickWork = nil
             onDouble()
             return
         }
         let work = DispatchWorkItem {
+            self.clickWork = nil
             onSingle()
         }
         clickWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22, execute: work)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            if clickWork === work { clickWork = nil }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + FolderClickTiming.singleClickDelay, execute: work)
     }
 }
