@@ -7,6 +7,12 @@ internal import Foundation
 
 /// Copies a folder path so it can be pasted into Finder.
 enum PasteboardPath {
+    /// Confirmation shown next to the storage crumbs after a successful copy.
+    static let copiedNotice = "Copied path"
+
+    /// How long the confirmation stays on screen.
+    static let noticeDurationNanoseconds: UInt64 = 1_600_000_000
+
     /// Writes the POSIX path for `url`. False when the URL is the synthetic volumes root.
     @discardableResult
     static func copy(_ url: URL) -> Bool {

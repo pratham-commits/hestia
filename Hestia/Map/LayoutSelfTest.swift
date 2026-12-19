@@ -45,6 +45,7 @@ enum LayoutSelfTest {
         failed += check("enter then back via AppState", enterAndBack())
         failed += check("breadcrumb copies a POSIX path", breadcrumbCopiesPOSIXPath())
         failed += check("breadcrumb write lands on the pasteboard", breadcrumbPasteboardWrite())
+        failed += check("copied path notice shows on the crumbs", copiedPathNoticeRenders())
         failed += check("list expand does not enter", listExpandStays())
         failed += check("list children are size descending", listIsSizeDescending())
         failed += check("eight tiny siblings stay labeled", manyTinySiblings())
@@ -420,6 +421,24 @@ enum LayoutSelfTest {
         let marker = "/Users/lab/Library/Application Support"
         guard PasteboardPath.copyPath(marker) else { return false }
         return NSPasteboard.general.string(forType: .string) == marker
+    }
+
+    @MainActor
+    private static func copiedPathNoticeRenders() -> Bool {
+        let support = URL(fileURLWithPath: "/Users/lab/Library/Application Support", isDirectory: true)
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.copyFinderPath(support)
+        let dumped = dumpRendered(
+            StorageMapPane()
+                .environment(state)
+                .frame(width: 820, height: 560),
+            name: "copied-path-notice.png",
+            minBytes: 8_000
+        )
+        return dumped
+            && state.copiedPathNotice == PasteboardPath.copiedNotice
+            && NSPasteboard.general.string(forType: .string) == support.path
     }
 
     @MainActor

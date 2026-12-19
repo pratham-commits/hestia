@@ -1,6 +1,7 @@
 // App-wide state: which job is open, where we are in the map, scan results.
 // Swift note: `@MainActor` means this class is only touched from the UI thread.
 
+internal import AppKit
 internal import CoreServices
 internal import Foundation
 internal import Observation
@@ -75,6 +76,9 @@ final class AppState {
     var skippedChecklist: [SkippedPath] { SkippedPath.checklist(skipped, under: currentURL) }
     /// False so the unread list does not cover the map on first paint.
     var skippedListExpanded = false
+    /// Short “Copied path” line after the storage crumbs copy a POSIX path.
+    var copiedPathNotice: String?
+    @ObservationIgnored private var copiedPathNoticeTask: Task<Void, Never>?
     /// Mounted disks, internal first.
     var volumes: [VolumeDraft] = []
     /// Folder we have entered by double-click.
@@ -412,6 +416,9 @@ final class AppState {
         childrenOf = [:]
         skipped = []
         skippedListExpanded = false
+        copiedPathNotice = nil
+        copiedPathNoticeTask?.cancel()
+        copiedPathNoticeTask = nil
         cachedOwnershipIndex = .empty
         ownershipSignature = nil
         ownershipTreeRevision = -1
@@ -1276,6 +1283,19 @@ final class AppState {
         let parent = url.deletingLastPathComponent()
         if parent.path == url.path { return nil }
         return parent
+    }
+
+    /// Copies `url` for Finder Go to Folder and shows a short confirmation.
+    func copyFinderPath(_ url: URL) {
+        guard PasteboardPath.copy(url) else { return }
+        copiedPathNotice = PasteboardPath.copiedNotice
+        copiedPathNoticeTask?.cancel()
+        copiedPathNoticeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: PasteboardPath.noticeDurationNanoseconds)
+            guard !Task.isCancelled else { return }
+            self?.copiedPathNotice = nil
+        }
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
     }
 
     /// Breadcrumb from the top of this view down to the current folder.
