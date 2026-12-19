@@ -1,21 +1,28 @@
 #!/bin/sh
 # Build Dock icons from the chosen 1024 PNGs. Dark is the default icns.
 # Light stays in Resources so the running app can swap when appearance changes.
-# Sources must be full-bleed squares. A baked rounded rect on a light canvas
-# shows up as a halo once Dock applies its squircle mask.
+# Art is clipped to a padded squircle with transparent corners. A square PNG
+# or a rounded rect on white shows up as a hard tile / halo in the Dock.
 # Swift note: no actool on Command Line Tools, so we cannot compile a .car.
 set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/Hestia/Resources/AppIconSources"
 DEST="$ROOT/Hestia/Assets.xcassets/AppIcon.appiconset"
-DARK="$SRC/hestia-app-icon-dark.png"
-LIGHT="$SRC/hestia-app-icon-light.png"
+MASKED="$ROOT/build/dock-icons"
 mkdir -p "$DEST" "$ROOT/build"
 
-if [ ! -f "$DARK" ] || [ ! -f "$LIGHT" ]; then
+if [ ! -f "$SRC/hestia-app-icon-dark.png" ] || [ ! -f "$SRC/hestia-app-icon-light.png" ]; then
   echo "missing AppIconSources PNGs" >&2
   exit 1
 fi
+
+python3 "$ROOT/scripts/apply-dock-mask.py" \
+  "$SRC/hestia-app-icon-dark.png" \
+  "$SRC/hestia-app-icon-light.png" \
+  "$MASKED"
+
+DARK="$MASKED/hestia-app-icon-dark.png"
+LIGHT="$MASKED/hestia-app-icon-light.png"
 
 resize() {
   sips -z "$1" "$1" "$2" --out "$3" >/dev/null
