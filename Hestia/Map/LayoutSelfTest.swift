@@ -56,6 +56,7 @@ enum LayoutSelfTest {
         failed += check("opening Applications clears select mode", openApplicationsLeavesSelectMode())
         failed += check("Applications trash copy names the job", applicationsTrashWhy())
         failed += check("Leftovers catalog skips display names", leftoversSkipDisplayName())
+        failed += check("Leftovers catalog matches installer packages", leftoversInstallerPkg())
         failed += check("Large files honors the 100 MB floor", largeFilesFloor())
         failed += check("Homebrew command is not Trash", homebrewCommandIsNotTrash())
         failed += check("click in empty space does not nest", clickMissDoesNothing())
@@ -510,6 +511,36 @@ enum LayoutSelfTest {
         )
         let ids = Set(groups.map(\.bundleID))
         return ids.contains("com.bohemiancoding.sketch3") && !ids.contains("discord")
+    }
+
+    @MainActor
+    private static func leftoversInstallerPkg() -> Bool {
+        let home = URL(fileURLWithPath: "/Users/test-home", isDirectory: true)
+        let receipts = home.appendingPathComponent("Library/Receipts", isDirectory: true)
+        let pkg = file(
+            "com.gone.app.pkg",
+            receipts.appendingPathComponent("com.gone.app.pkg").path,
+            4_000,
+            .file
+        )
+        let slack = file(
+            "Slack.pkg",
+            receipts.appendingPathComponent("Slack.pkg").path,
+            4_000,
+            .file
+        )
+        let kids: [URL: [FileNode]] = [receipts: [pkg, slack]]
+        let groups = LeftoverCatalog.groups(
+            childrenOf: { kids[$0] ?? [] },
+            installedIDs: [],
+            home: home
+        )
+        let hit = groups.first { $0.bundleID == "com.gone.app" }?.hits.first
+        return hit?.rule == .installerPackage
+            && hit?.whyLine == "Installer package for com.gone.app · app not installed"
+            && !groups.contains { group in
+                group.hits.contains { $0.url.lastPathComponent == "Slack.pkg" }
+            }
     }
 
     @MainActor

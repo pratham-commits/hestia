@@ -25,6 +25,7 @@ enum LabIntegrationTests {
         failed += check("chmod 000 lab folder is a permission skip", skippedPermissionLabFolder())
         failed += check("listImmediate of a lab tree is cheaper than remeasure", labListImmediateBeatsRemeasure())
         failed += check("leftover lab cookies and plugins are hits", leftoverLabNewPaths())
+        failed += check("leftover lab installer pkg is a hit", leftoverLabInstallerPkg())
         if failed == 0 {
             fputs("lab integration tests passed\n", stdout)
             exit(0)
@@ -341,6 +342,26 @@ enum LabIntegrationTests {
         }
     }
 
+    static func leftoverLabInstallerPkg() -> Bool {
+        do {
+            let lab = try seededLab()
+            defer { lab.remove() }
+            let hits = leftoverGroups(lab).flatMap(\.hits)
+            return hits.contains {
+                $0.url.lastPathComponent == "app.hestia.labgone.pkg"
+                    && $0.whyLine == "Installer package for app.hestia.labgone · app not installed"
+            }
+                && hits.contains {
+                    $0.url.lastPathComponent == "app.hestia.labgone.plist"
+                        && $0.url.path.contains("var/db/receipts")
+                        && $0.whyLine == "Installer receipt for app.hestia.labgone · app not installed"
+                }
+        } catch {
+            fputs("leftoverLabInstallerPkg error: \(error)\n", stderr)
+            return false
+        }
+    }
+
     static func leftoverGroups(_ lab: LabFixture) -> [LeftoverGroup] {
         LeftoverCatalog.groups(
             childrenOf: lab.childrenOf(),
@@ -422,6 +443,14 @@ enum LabIntegrationTests {
         try lab.write(
             "plugin",
             to: lab.lab.appendingPathComponent("Library/Internet Plug-Ins/app.hestia.labgone.plugin")
+        )
+        try lab.write(
+            "pkg",
+            to: lab.lab.appendingPathComponent("Library/Receipts/app.hestia.labgone.pkg")
+        )
+        try lab.write(
+            "receipt",
+            to: lab.lab.appendingPathComponent("var/db/receipts/app.hestia.labgone.plist")
         )
         try lab.directory(
             lab.lab.appendingPathComponent("Library/Containers/app.hestia.labgone")
