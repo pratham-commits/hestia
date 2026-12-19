@@ -19,6 +19,18 @@ enum ApplicationTests {
         failed += check("empty search returns all", emptySearch())
         failed += check("uncaps Application folders", uncapsApplicationFolders())
         failed += check("measures a tiny bundle", await measuresTinyBundle())
+        failed += check("search matches version", searchVersion())
+        failed += check("search matches path", searchPath())
+        failed += check("search with no hits is empty", searchMiss())
+        failed += check("skips a non-app file", skipsNonApp())
+        failed += check("does not walk a second nested folder", skipsDeepNest())
+        failed += check("duplicate path is listed once", skipsDuplicate())
+        failed += check("empty Applications folders yield no apps", emptyCatalog())
+        failed += check("meta line names id version and folder", metaLine())
+        failed += check("folder() classifies the three roots", folderClassification())
+        failed += check("isApplicationBundle is case insensitive", appBundleExtension())
+        failed += check("scale many apps stay sorted", scaleManyApps())
+        failed += check("plist display name wins over file name", displayNameWins())
         if failed == 0 {
             fputs("application tests passed\n", stdout)
             exit(0)
@@ -79,6 +91,124 @@ enum ApplicationTests {
             && ApplicationCatalog.shouldListEveryChild(of: utilities, home: home)
             && !ApplicationCatalog.shouldListEveryChild(of: nested, home: home)
             && ApplicationCatalog.isSearchRoot(URL(fileURLWithPath: "/System/Applications"), home: home)
+    }
+
+    static func searchVersion() -> Bool {
+        ApplicationCatalog.matching(catalog(), query: "14.1").map(\.name) == ["Pages"]
+    }
+
+    static func searchPath() -> Bool {
+        ApplicationCatalog.matching(catalog(), query: "System/Applications").map(\.name) == ["Safari"]
+    }
+
+    static func searchMiss() -> Bool {
+        ApplicationCatalog.matching(catalog(), query: "zzzz-not-an-app").isEmpty
+    }
+
+    static func skipsNonApp() -> Bool {
+        let readme = file("README.txt", "/Applications/README.txt", 80, .file)
+        let apps = file("Applications", "/Applications", 80, .folder, [readme])
+        let root = file("Macintosh HD", "/", 80, .volume, [apps])
+        return ApplicationCatalog.apps(childrenOf: childrenOf(root), metadataAt: metadata, home: home).isEmpty
+    }
+
+    static func skipsDeepNest() -> Bool {
+        let deep = file("Deep.app", "/Applications/Utilities/Extra/Deep.app", 5_000_000, .file)
+        let extra = file("Extra", "/Applications/Utilities/Extra", 5_000_000, .folder, [deep])
+        let terminal = file("Terminal.app", "/Applications/Utilities/Terminal.app", 20_000_000, .file)
+        let utilities = file("Utilities", "/Applications/Utilities", 25_000_000, .folder, [terminal, extra])
+        let applications = file("Applications", "/Applications", 25_000_000, .folder, [utilities])
+        let root = file("Macintosh HD", "/", 25_000_000, .volume, [applications])
+        let names = ApplicationCatalog.apps(
+            childrenOf: childrenOf(root),
+            metadataAt: metadata,
+            home: home
+        ).map(\.name)
+        return names == ["Terminal"] && !names.contains("Deep")
+    }
+
+    static func skipsDuplicate() -> Bool {
+        let pages = file("Pages.app", "/Applications/Pages.app", 2_000_000_000, .file)
+        let applications = file("Applications", "/Applications", 2_000_000_000, .folder, [pages, pages])
+        let root = file("Macintosh HD", "/", 2_000_000_000, .volume, [applications])
+        let apps = ApplicationCatalog.apps(
+            childrenOf: childrenOf(root),
+            metadataAt: metadata,
+            home: home
+        )
+        return apps.count == 1 && apps[0].name == "Pages"
+    }
+
+    static func emptyCatalog() -> Bool {
+        let applications = file("Applications", "/Applications", 0, .folder)
+        let root = file("Macintosh HD", "/", 0, .volume, [applications])
+        return ApplicationCatalog.apps(
+            childrenOf: childrenOf(root),
+            metadataAt: metadata,
+            home: home
+        ).isEmpty
+    }
+
+    static func metaLine() -> Bool {
+        guard let pages = catalog().first(where: { $0.name == "Pages" }) else { return false }
+        return pages.metaLine(home: home) == "com.apple.iWork.Pages · 14.1 · /Applications"
+    }
+
+    static func folderClassification() -> Bool {
+        ApplicationCatalog.folder(containing: URL(fileURLWithPath: "/Applications/Pages.app"), home: home) == .computer
+            && ApplicationCatalog.folder(
+                containing: home.appendingPathComponent("Applications/Lab.app"),
+                home: home
+            ) == .home
+            && ApplicationCatalog.folder(
+                containing: URL(fileURLWithPath: "/System/Applications/Safari.app"),
+                home: home
+            ) == .system
+            && ApplicationCatalog.folder(containing: URL(fileURLWithPath: "/tmp/Fake.app"), home: home) == nil
+    }
+
+    static func appBundleExtension() -> Bool {
+        ApplicationCatalog.isApplicationBundle(URL(fileURLWithPath: "/tmp/Lab.APP"))
+            && !ApplicationCatalog.isApplicationBundle(URL(fileURLWithPath: "/tmp/Lab.txt"))
+    }
+
+    static func scaleManyApps() -> Bool {
+        let nodes = (0..<120).map { i in
+            file(
+                String(format: "App%03d.app", i),
+                "/Applications/" + String(format: "App%03d.app", i),
+                Int64(1_000 + i),
+                .file
+            )
+        }
+        let applications = file("Applications", "/Applications", 200_000, .folder, nodes)
+        let root = file("Macintosh HD", "/", 200_000, .volume, [applications])
+        let apps = ApplicationCatalog.apps(
+            childrenOf: childrenOf(root),
+            metadataAt: { _ in AppBundleMetadata(name: nil, version: nil, bundleIdentifier: nil) },
+            home: home
+        )
+        return apps.count == 120
+            && apps.first?.name == "App119"
+            && apps.last?.name == "App000"
+    }
+
+    static func displayNameWins() -> Bool {
+        let fake = file("Fake.app", "/Applications/Fake.app", 8_000, .file)
+        let applications = file("Applications", "/Applications", 8_000, .folder, [fake])
+        let root = file("Macintosh HD", "/", 8_000, .volume, [applications])
+        let apps = ApplicationCatalog.apps(
+            childrenOf: childrenOf(root),
+            metadataAt: { _ in
+                AppBundleMetadata(
+                    name: "Shown Name",
+                    version: "2.0",
+                    bundleIdentifier: "app.hestia.Fake"
+                )
+            },
+            home: home
+        )
+        return apps.first?.name == "Shown Name"
     }
 
     static func measuresTinyBundle() async -> Bool {

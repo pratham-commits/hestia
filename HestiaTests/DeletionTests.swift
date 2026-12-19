@@ -39,6 +39,45 @@ enum DeletionTests {
         failed += check("runExternal docker volumes argv", dockerVolumesArgv())
         failed += check("runExternal rejects a shell-y name", brewRejectsShell())
         failed += check("runExternal warning is not Trash", brewWarnsNotTrash())
+        failed += check("empty list validates", emptyListValidates())
+        failed += check("missing path is refused", missingPath())
+        failed += check("blocks Movies", blocks(home.appendingPathComponent("Movies"), because: "Movies"))
+        failed += check("blocks Music", blocks(home.appendingPathComponent("Music"), because: "Music"))
+        failed += check(
+            "blocks .gnupg",
+            blocks(home.appendingPathComponent(".gnupg").appendingPathComponent("pubring.kbx"), because: ".gnupg")
+        )
+        failed += check(
+            "blocks .aws",
+            blocks(home.appendingPathComponent(".aws").appendingPathComponent("credentials"), because: ".aws")
+        )
+        failed += check(
+            "blocks .kube",
+            blocks(home.appendingPathComponent(".kube").appendingPathComponent("config"), because: ".kube")
+        )
+        failed += check(
+            "blocks iCloud Mobile Documents",
+            blocks(
+                home.appendingPathComponent("Library/Mobile Documents").appendingPathComponent("doc"),
+                because: "Mobile Documents"
+            )
+        )
+        failed += check(
+            "blocks Keychains",
+            blocks(home.appendingPathComponent("Library/Keychains"), because: "Keychains")
+        )
+        failed += check("blocks /bin", blocks("/bin/ls", because: "System"))
+        failed += check("blocks /sbin", blocks("/sbin/launchd", because: "System"))
+        failed += check("blocks /Library/Apple", blocks("/Library/Apple/usr", because: "System"))
+        failed += check("allows a lab folder under home", allows(home.appendingPathComponent("prods/hestia-trash-lab/keep-me")))
+        failed += check("allows /tmp throwaway files", allows("/tmp/hestia-lab-file.txt"))
+        failed += check("docker prune argv has no volumes", dockerPruneArgv())
+        failed += check("docker volumes warning is not Trash", dockerVolumesWarns())
+        failed += check("brew without zap argv", brewNoZapArgv())
+        failed += check("empty brew name is invalid", brewEmptyName())
+        failed += check("missing brew tool", brewMissingTool())
+        failed += check("live trash of two lab files", liveTrashTwoLabFiles())
+        failed += check("live trash refuses a protected path in a mixed lab list", liveMixedLabStops())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -234,5 +273,173 @@ enum DeletionTests {
     static func brewWarnsNotTrash() -> Bool {
         let warning = ExternalCommand.brewUninstall(name: "node", zap: true).warning
         return warning.contains("not Trash") && !warning.localizedCaseInsensitiveContains("Move to Trash")
+    }
+
+    static func emptyListValidates() -> Bool {
+        do {
+            try DeletionService.validate([], home: home, hestiaBundle: bundle, fileExists: { _ in true })
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func missingPath() -> Bool {
+        let gone = home.appendingPathComponent("prods/hestia-trash-lab/missing.txt")
+        do {
+            try DeletionService.validate(
+                [gone],
+                home: home,
+                hestiaBundle: bundle,
+                fileExists: { _ in false }
+            )
+            return false
+        } catch DeletionRefusal.missing(let url) {
+            return url == gone
+        } catch {
+            return false
+        }
+    }
+
+    static func dockerPruneArgv() -> Bool {
+        var ran: [String] = []
+        do {
+            _ = try DeletionService.runExternal(
+                .dockerPrune(volumes: false),
+                executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+                run: { _, arguments in
+                    ran = arguments
+                    return ""
+                }
+            )
+            return ran == ["system", "prune"]
+        } catch {
+            return false
+        }
+    }
+
+    static func dockerVolumesWarns() -> Bool {
+        let command = ExternalCommand.dockerPrune(volumes: true)
+        return command.warning.contains("not Trash")
+            && command.warning.localizedCaseInsensitiveContains("named volumes")
+            && command.firstConfirmTitle == "Delete named volumes"
+            && !command.warning.localizedCaseInsensitiveContains("Move to Trash")
+    }
+
+    static func brewNoZapArgv() -> Bool {
+        var ran: [String] = []
+        do {
+            _ = try DeletionService.runExternal(
+                .brewUninstall(name: "wget", zap: false),
+                executableAt: { _ in URL(fileURLWithPath: "/opt/homebrew/bin/brew") },
+                run: { _, arguments in
+                    ran = arguments
+                    return ""
+                }
+            )
+            return ran == ["uninstall", "wget"]
+        } catch {
+            return false
+        }
+    }
+
+    static func brewEmptyName() -> Bool {
+        do {
+            _ = try DeletionService.runExternal(
+                .brewUninstall(name: "", zap: false),
+                executableAt: { _ in URL(fileURLWithPath: "/opt/homebrew/bin/brew") },
+                run: { _, _ in "" }
+            )
+            return false
+        } catch ExternalRefusal.invalidName {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func brewMissingTool() -> Bool {
+        do {
+            _ = try DeletionService.runExternal(
+                .brewUninstall(name: "node", zap: false),
+                executableAt: { _ in nil },
+                run: { _, _ in "" }
+            )
+            return false
+        } catch ExternalRefusal.missingTool(let tool) {
+            return tool == "brew"
+        } catch {
+            return false
+        }
+    }
+
+    /// Hits the real Trash with two throwaway files under /tmp. Never home paths.
+    static func liveTrashTwoLabFiles() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-live-trash-two-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let a = dir.appendingPathComponent("a.txt")
+            let b = dir.appendingPathComponent("b.txt")
+            try Data("a".utf8).write(to: a)
+            try Data("b".utf8).write(to: b)
+            var trashed: [URL] = []
+            let moved = try DeletionService.trash(
+                [a, b],
+                moveToTrash: { url in
+                    var result: NSURL?
+                    try fm.trashItem(at: url, resultingItemURL: &result)
+                    if let resultURL = result as URL? {
+                        trashed.append(resultURL)
+                    }
+                }
+            )
+            let gone = !fm.fileExists(atPath: a.path) && !fm.fileExists(atPath: b.path)
+            for url in trashed {
+                try? fm.removeItem(at: url)
+            }
+            try? fm.removeItem(at: dir)
+            return gone && moved == [a, b]
+        } catch {
+            try? fm.removeItem(at: dir)
+            fputs("liveTrashTwoLabFiles error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    static func liveMixedLabStops() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-live-mixed-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        var moved = 0
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let lab = dir.appendingPathComponent("keep-me.txt")
+            try Data("keep".utf8).write(to: lab)
+            let locked = home.appendingPathComponent("Documents").appendingPathComponent("tax.pdf")
+            do {
+                _ = try DeletionService.trash(
+                    [lab, locked],
+                    home: home,
+                    hestiaBundle: bundle,
+                    fileExists: { _ in true },
+                    moveToTrash: { _ in moved += 1 }
+                )
+                try? fm.removeItem(at: dir)
+                return false
+            } catch DeletionRefusal.protected(let url, _) {
+                let stillThere = fm.fileExists(atPath: lab.path)
+                try? fm.removeItem(at: dir)
+                return url == locked && moved == 0 && stillThere
+            }
+        } catch {
+            try? fm.removeItem(at: dir)
+            return false
+        }
     }
 }
