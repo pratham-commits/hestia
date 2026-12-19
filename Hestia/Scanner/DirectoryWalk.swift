@@ -227,7 +227,7 @@ enum DirectoryWalk {
         } catch {
             return .finished(
                 node: blank(url, parent: parent, kind: kind, readable: false),
-                skipped: [SkippedPath(url: url, reason: "unreadable")],
+                skipped: [SkippedPath(url: url, reason: SkippedPath.classify(url: url, error: error))],
                 shouldEmit: true
             )
         }
@@ -286,7 +286,7 @@ enum DirectoryWalk {
         } catch {
             return .finished(
                 node: blank(url, parent: parent, kind: kind, readable: false),
-                skipped: [SkippedPath(url: url, reason: "unreadable")],
+                skipped: [SkippedPath(url: url, reason: SkippedPath.classify(url: url, error: error))],
                 shouldEmit: true
             )
         }
@@ -304,7 +304,7 @@ enum DirectoryWalk {
             if depth == 0 && (name == "Volumes" || name == "dev" || name == "cores") { continue }
 
             guard let childValues = try? child.resourceValues(forKeys: keys) else {
-                skipped.append(SkippedPath(url: child, reason: "unreadable"))
+                skipped.append(SkippedPath(url: child, reason: SkippedPath.classify(url: child)))
                 continue
             }
             if childValues.isSymbolicLink == true { continue }
@@ -379,7 +379,7 @@ enum DirectoryWalk {
             return ImmediateListing(
                 nodes: [],
                 overflow: [],
-                skipped: [SkippedPath(url: url, reason: "unreadable")]
+                skipped: [SkippedPath(url: url, reason: SkippedPath.classify(url: url, error: error))]
             )
         }
 
@@ -394,7 +394,7 @@ enum DirectoryWalk {
             if !includeHidden, name.hasPrefix(".") { continue }
             if url.path == "/" && (name == "Volumes" || name == "dev" || name == "cores") { continue }
             guard let values = try? child.resourceValues(forKeys: cheapKeys) else {
-                skipped.append(SkippedPath(url: child, reason: "unreadable"))
+                skipped.append(SkippedPath(url: child, reason: SkippedPath.classify(url: child)))
                 continue
             }
             if values.isSymbolicLink == true { continue }

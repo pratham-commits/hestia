@@ -1,6 +1,7 @@
 // One folder, file, or volume in the in-memory map.
 // Swift note: `struct` is a value. Copying a FileNode copies its stored properties, not the disk.
 
+internal import Darwin
 internal import Foundation
 
 /// Folder, file, or volume.
@@ -79,14 +80,112 @@ struct SkippedPath: Identifiable, Hashable, Sendable {
     /// Folder name for the checklist row.
     var title: String { url.lastPathComponent }
 
+    /// Parent path with the home folder shown as `~`, so two LoginItems
+    /// folders can be told apart.
+    func displayLocation(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String {
+        let parent = url.deletingLastPathComponent().path
+        let homePath = home.path
+        if parent == homePath { return "~" }
+        if parent.hasPrefix(homePath + "/") {
+            return "~" + String(parent.dropFirst(homePath.count))
+        }
+        return parent
+    }
+
     /// Line under the name: why this folder was skipped.
     var displayReason: String {
         switch reason {
         case "other volume":
             return "On another volume"
+        case "sip":
+            return "Protected by SIP"
+        case "full disk access":
+            return "Needs Full Disk Access"
+        case "permission":
+            return "Permission denied"
         default:
             return "Could not read this folder"
         }
+    }
+
+    /// Picks a stored reason from the path, POSIX flags, and the thrown error.
+    ///
+    /// SIP, Full Disk Access, permission, then a generic unreadable fallback.
+    static func classify(
+        url: URL,
+        error: Error? = nil,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> String {
+        if isSealedSystem(url) || isRestrictedBySIP(url) { return "sip" }
+        if isFullDiskAccessPath(url, home: home) { return "full disk access" }
+        if isPermissionDenied(url, error: error) { return "permission" }
+        return "unreadable"
+    }
+
+    /// Sealed signed-system paths. The walker never enters `/System`.
+    static func isSealedSystem(_ url: URL) -> Bool {
+        let path = url.path
+        return path == "/System" || path.hasPrefix("/System/")
+    }
+
+    /// `SF_RESTRICTED` means System Integrity Protection owns this inode.
+    static func isRestrictedBySIP(_ url: URL) -> Bool {
+        var st = stat()
+        let ok = url.path.withCString { lstat($0, &st) == 0 }
+        guard ok else { return false }
+        return (st.st_flags & UInt32(SF_RESTRICTED)) != 0
+    }
+
+    /// Well-known TCC / Full Disk Access locations, not a live FDA check.
+    static func isFullDiskAccessPath(
+        _ url: URL,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let path = url.standardizedFileURL.path
+        if path.hasPrefix("/Library/Application Support/com.apple.TCC") {
+            return true
+        }
+        let homePath = home.standardizedFileURL.path
+        let tccFolders = [
+            "/Desktop", "/Documents", "/Downloads", "/Pictures", "/Movies",
+        ]
+        for folder in tccFolders {
+            let prefix = homePath + folder
+            if path == prefix || path.hasPrefix(prefix + "/") { return true }
+        }
+        let library = homePath + "/Library/"
+        guard path.hasPrefix(library) else { return false }
+        let rest = String(path.dropFirst(library.count))
+        let first = rest.split(separator: "/").first.map(String.init) ?? rest
+        let protected = Set([
+            "Mail", "Messages", "Safari", "Cookies", "Calendars", "Reminders",
+            "HomeKit", "IdentityServices", "Suggestions", "Accounts", "Metadata",
+            "Containers", "Group Containers", "DoNotDisturb", "StatusKit",
+            "PersonalizationPortrait", "Shortcuts",
+        ])
+        if protected.contains(first) { return true }
+        return rest.hasPrefix("Application Support/AddressBook")
+            || rest.hasPrefix("Application Support/CallHistory")
+            || rest.hasPrefix("Application Support/Knowledge")
+            || rest.hasPrefix("Application Support/com.apple.TCC")
+    }
+
+    /// POSIX `EACCES`/`EPERM` or Cocoa "no permission" (257).
+    static func isPermissionDenied(_ url: URL, error: Error?) -> Bool {
+        if let error = error as NSError? {
+            if error.domain == NSPOSIXErrorDomain,
+               error.code == Int(EACCES) || error.code == Int(EPERM) {
+                return true
+            }
+            if error.domain == NSCocoaErrorDomain, error.code == 257 {
+                return true
+            }
+        }
+        if access(url.path, R_OK) != 0 {
+            let code = errno
+            return code == EACCES || code == EPERM
+        }
+        return false
     }
 
     /// Unique skipped folders, parents only, path order.
@@ -122,6 +221,29 @@ struct SkippedPath: Identifiable, Hashable, Sendable {
             return "\(rows.count) folders could not be read."
         }
     }
+}
+
+/// Rules for opening a folder on the map. Listing is cheap; remeasure is not.
+enum FolderReveal {
+    /// Enter never waits on `remeasureOneLevel`. Sizes come from the cache.
+    static let remeasureBeforeShowingListing = false
+
+    /// Child folders to list in the background after the current folder paints.
+    static let prefetchLimit = 4
+
+    /// Relist a dirty folder when it is the one on screen or already expanded.
+    static func shouldRelistDirty(
+        _ url: URL,
+        current: URL,
+        nested: Set<URL>,
+        listed: Set<URL>
+    ) -> Bool {
+        url == current || nested.contains(url) || listed.contains(url)
+    }
+
+    /// A change inside a child must not force-relist the parent. That was
+    /// Application Support loading on every Slack write.
+    static let relistParentWhenChildChanges = false
 }
 
 /// Progress of the background walk.

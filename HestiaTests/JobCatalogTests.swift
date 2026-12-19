@@ -145,6 +145,15 @@ enum JobCatalogTests {
         failed += check("leftover cookies why-line names the ID", leftoverCookiesWhy())
         failed += check("lab cookies folder is a search root", leftoverLabCookiesRoot())
         failed += check("lab Containers folder is a search root", leftoverLabContainersRoot())
+        failed += check("enter does not remeasure before listing", enterDoesNotRemeasureBeforeListing())
+        failed += check("prefetch stays small", prefetchLimitIsSmall())
+        failed += check("a dirty child does not relist its parent", dirtyChildDoesNotRelistParent())
+        failed += check("dirty current folder still relists", dirtyCurrentFolderRelists())
+        failed += check("Mail skip is Full Disk Access", skippedMailIsFullDiskAccess())
+        failed += check("System path skip is SIP", skippedSystemPathIsSIP())
+        failed += check("permission skip copy is plain English", skippedPermissionCopy())
+        failed += check("two LoginItems show different parent paths", skippedDuplicateLoginItemsShowPaths())
+        failed += check("four skipped folders name the count", skippedFourFolderSummary())
         if failed == 0 {
             fputs("job catalog tests passed\n", stdout)
             exit(0)
@@ -1749,6 +1758,84 @@ enum JobCatalogTests {
                 url: URL(fileURLWithPath: "/Users/test-home/Library/Mail"),
                 reason: "unreadable"
             ).displayReason == "Could not read this folder"
+    }
+
+    static func enterDoesNotRemeasureBeforeListing() -> Bool {
+        FolderReveal.remeasureBeforeShowingListing == false
+    }
+
+    static func prefetchLimitIsSmall() -> Bool {
+        FolderReveal.prefetchLimit == 4 && FolderReveal.prefetchLimit < 32
+    }
+
+    static func dirtyChildDoesNotRelistParent() -> Bool {
+        FolderReveal.relistParentWhenChildChanges == false
+    }
+
+    static func dirtyCurrentFolderRelists() -> Bool {
+        let support = home.appendingPathComponent("Library/Application Support", isDirectory: true)
+        let slack = support.appendingPathComponent("Slack", isDirectory: true)
+        return FolderReveal.shouldRelistDirty(
+            support,
+            current: support,
+            nested: [],
+            listed: [support]
+        )
+            && !FolderReveal.shouldRelistDirty(
+                slack,
+                current: support,
+                nested: [],
+                listed: [support]
+            )
+    }
+
+    static func skippedMailIsFullDiskAccess() -> Bool {
+        let mail = home.appendingPathComponent("Library/Mail", isDirectory: true)
+        return SkippedPath.classify(url: mail, home: home) == "full disk access"
+            && SkippedPath(url: mail, reason: "full disk access").displayReason
+            == "Needs Full Disk Access"
+    }
+
+    static func skippedSystemPathIsSIP() -> Bool {
+        let quickLook = URL(fileURLWithPath: "/System/Library/QuickLook", isDirectory: true)
+        return SkippedPath.classify(url: quickLook, home: home) == "sip"
+            && SkippedPath(url: quickLook, reason: "sip").displayReason == "Protected by SIP"
+    }
+
+    static func skippedPermissionCopy() -> Bool {
+        return SkippedPath(
+            url: URL(fileURLWithPath: "/Users/test-home/secret", isDirectory: true),
+            reason: "permission"
+        ).displayReason == "Permission denied"
+    }
+
+    static func skippedDuplicateLoginItemsShowPaths() -> Bool {
+        let user = home.appendingPathComponent("Library/LoginItems", isDirectory: true)
+        let support = home.appendingPathComponent(
+            "Library/Application Support/LoginItems",
+            isDirectory: true
+        )
+        let a = SkippedPath(url: user, reason: "permission")
+        let b = SkippedPath(url: support, reason: "permission")
+        return a.title == "LoginItems"
+            && b.title == "LoginItems"
+            && a.displayLocation(home: home) == "~/Library"
+            && b.displayLocation(home: home) == "~/Library/Application Support"
+    }
+
+    static func skippedFourFolderSummary() -> Bool {
+        let support = home.appendingPathComponent("Library/Application Support", isDirectory: true)
+        let rows = [
+            SkippedPath(url: support.appendingPathComponent("LoginItems"), reason: "permission"),
+            SkippedPath(url: home.appendingPathComponent("Library/LoginItems"), reason: "permission"),
+            SkippedPath(url: support.appendingPathComponent("QuickLook"), reason: "permission"),
+            SkippedPath(
+                url: support.appendingPathComponent("SystemExtensions"),
+                reason: "sip"
+            ),
+        ]
+        return SkippedPath.summaryLine(rows) == "4 folders could not be read."
+            && SkippedPath.checklist(rows).count == 4
     }
 
     static func ownershipBundleIDFolder() -> Bool {

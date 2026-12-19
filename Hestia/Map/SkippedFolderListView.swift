@@ -9,17 +9,16 @@ struct SkippedFolderListView: View {
     var items: [SkippedPath]
     /// Light or dark hearth colors.
     var dark: Bool
+    /// Home folder used to shorten paths to `~`.
+    var home: URL = FileManager.default.homeDirectoryForCurrentUser
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Skipped folders")
-                .font(Hearth.ui(11, weight: .medium))
-                .foregroundStyle(Hearth.muted(dark: dark))
-            if items.count > 8 {
+        VStack(alignment: .leading, spacing: 4) {
+            if items.count > 6 {
                 ScrollView {
                     rowStack
                 }
-                .frame(maxHeight: 160)
+                .frame(maxHeight: 120)
             } else {
                 rowStack
             }
@@ -30,12 +29,16 @@ struct SkippedFolderListView: View {
     }
 
     private var rowStack: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 3) {
             ForEach(items) { item in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(item.title)
                         .font(Hearth.ui(12, weight: .medium))
                         .foregroundStyle(Hearth.text(dark: dark))
+                        .lineLimit(1)
+                    Text(item.displayLocation(home: home))
+                        .font(Hearth.mono(11))
+                        .foregroundStyle(Hearth.muted(dark: dark))
                         .lineLimit(1)
                     Spacer(minLength: 8)
                     Text(item.displayReason)
@@ -44,7 +47,9 @@ struct SkippedFolderListView: View {
                         .lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("\(item.title), \(item.displayReason)")
+                .accessibilityLabel(
+                    "\(item.title), \(item.displayLocation(home: home)), \(item.displayReason)"
+                )
                 .accessibilityIdentifier("skipped-folder-\(item.title)")
                 .help(item.url.path)
             }

@@ -88,8 +88,11 @@ enum LayoutSelfTest {
         failed += check("empty list uses one loading sentence", emptyListLoadingCopyOnce())
         failed += check("skipped checklist collapses Mail children", skippedChecklistCollapsesMail())
         failed += check("skipped checklist shows on the storage map", skippedChecklistRenders())
+        failed += check("skipped banner starts collapsed", skippedBannerStartsCollapsed())
+        failed += check("skipped banner minus expands the list", skippedBannerExpands())
         failed += check("unreadable lab folder is recorded as skipped", skippedUnreadableLabWalk())
         failed += check("refreshing an unreadable folder fills the checklist", refreshUnreadableFillsChecklist())
+        failed += check("enter does not remeasure before listing", enterDoesNotRemeasure())
         failed += check("ownership paints a Library folder as its app", ownershipMapPaintsOwner())
         failed += check("ownership legend names the app", ownershipLegendRenders())
         return failed == 0
@@ -957,8 +960,8 @@ enum LayoutSelfTest {
         let mail = URL(fileURLWithPath: "/Users/pratham/Library/Mail")
         let messages = URL(fileURLWithPath: "/Users/pratham/Library/Messages")
         let items = SkippedPath.checklist([
-            SkippedPath(url: mail, reason: "unreadable"),
-            SkippedPath(url: messages, reason: "unreadable"),
+            SkippedPath(url: mail, reason: "full disk access"),
+            SkippedPath(url: messages, reason: "full disk access"),
         ])
         let listOK = dumpRendered(
             SkippedFolderListView(items: items, dark: false)
@@ -972,8 +975,8 @@ enum LayoutSelfTest {
         state.installTestTree(fixture())
         state.hasFullDiskAccess = false
         state.skipped = [
-            SkippedPath(url: mail, reason: "unreadable"),
-            SkippedPath(url: messages, reason: "unreadable"),
+            SkippedPath(url: mail, reason: "full disk access"),
+            SkippedPath(url: messages, reason: "full disk access"),
         ]
         let mapOK = dumpRendered(
             StorageMapPane()
@@ -985,9 +988,76 @@ enum LayoutSelfTest {
         return listOK
             && mapOK
             && items.map(\.title) == ["Mail", "Messages"]
-            && items.allSatisfy { $0.displayReason == "Could not read this folder" }
+            && items.allSatisfy { $0.displayReason == "Needs Full Disk Access" }
             && state.skippedChecklist.count == 2
             && state.isScanPartial
+            && state.skippedListExpanded == false
+    }
+
+    @MainActor
+    private static func skippedBannerStartsCollapsed() -> Bool {
+        let support = URL(fileURLWithPath: "/Users/pratham/Library/Application Support")
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.hasFullDiskAccess = true
+        state.scanPhase = .complete
+        state.skippedListExpanded = false
+        state.skipped = [
+            SkippedPath(url: support.appendingPathComponent("LoginItems"), reason: "permission"),
+            SkippedPath(url: URL(fileURLWithPath: "/Users/pratham/Library/LoginItems"), reason: "permission"),
+            SkippedPath(url: support.appendingPathComponent("QuickLook"), reason: "permission"),
+            SkippedPath(url: support.appendingPathComponent("SystemExtensions"), reason: "sip"),
+        ]
+        let dumped = dumpRendered(
+            StorageMapPane()
+                .environment(state)
+                .frame(width: 820, height: 560),
+            name: "skipped-folder-collapsed.png",
+            minBytes: 8_000
+        )
+        return dumped
+            && state.skippedListExpanded == false
+            && SkippedPath.summaryLine(state.skipped) == "4 folders could not be read."
+    }
+
+    @MainActor
+    private static func skippedBannerExpands() -> Bool {
+        let support = URL(fileURLWithPath: "/Users/pratham/Library/Application Support")
+        let userLogin = URL(fileURLWithPath: "/Users/pratham/Library/LoginItems")
+        let home = URL(fileURLWithPath: "/Users/pratham")
+        let state = AppState()
+        state.installTestTree(fixture())
+        state.hasFullDiskAccess = true
+        state.scanPhase = .complete
+        state.skipped = [
+            SkippedPath(url: support.appendingPathComponent("LoginItems"), reason: "permission"),
+            SkippedPath(url: userLogin, reason: "permission"),
+            SkippedPath(url: support.appendingPathComponent("QuickLook"), reason: "permission"),
+            SkippedPath(url: support.appendingPathComponent("SystemExtensions"), reason: "sip"),
+        ]
+        state.skippedListExpanded = true
+        let dumped = dumpRendered(
+            StorageMapPane()
+                .environment(state)
+                .frame(width: 820, height: 560),
+            name: "skipped-folder-expanded.png",
+            minBytes: 8_000
+        )
+        let rows = state.skippedChecklist
+        return dumped
+            && state.skippedListExpanded
+            && rows.count == 4
+            && rows.contains {
+                $0.title == "LoginItems"
+                    && $0.displayLocation(home: home) == "~/Library/Application Support"
+            }
+            && rows.contains {
+                $0.title == "LoginItems" && $0.displayLocation(home: home) == "~/Library"
+            }
+            && rows.contains { $0.title == "QuickLook" && $0.displayReason == "Permission denied" }
+            && rows.contains {
+                $0.title == "SystemExtensions" && $0.displayReason == "Protected by SIP"
+            }
     }
 
     private static func skippedUnreadableLabWalk() -> Bool {
@@ -1011,7 +1081,7 @@ enum LayoutSelfTest {
         let rows = SkippedPath.checklist(listing.skipped)
         return rows.count == 1
             && rows[0].title == "lab-unreadable"
-            && rows[0].displayReason == "Could not read this folder"
+            && rows[0].displayReason == "Permission denied"
     }
 
     @MainActor
@@ -1042,8 +1112,14 @@ enum LayoutSelfTest {
         }
         return state.skippedChecklist.contains { $0.title == locked.lastPathComponent }
             && state.skippedChecklist.contains {
-                $0.displayReason == "Could not read this folder"
+                $0.displayReason == "Permission denied"
             }
+    }
+
+    private static func enterDoesNotRemeasure() -> Bool {
+        FolderReveal.remeasureBeforeShowingListing == false
+            && FolderReveal.relistParentWhenChildChanges == false
+            && FolderReveal.prefetchLimit == 4
     }
 
     @MainActor

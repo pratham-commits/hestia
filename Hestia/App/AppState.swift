@@ -73,6 +73,8 @@ final class AppState {
     var skipped: [SkippedPath] = []
     /// Unique skipped folders for the storage-map checklist.
     var skippedChecklist: [SkippedPath] { SkippedPath.checklist(skipped) }
+    /// False so the unread list does not cover the map on first paint.
+    var skippedListExpanded = false
     /// Mounted disks, internal first.
     var volumes: [VolumeDraft] = []
     /// Folder we have entered by double-click.
@@ -326,6 +328,7 @@ final class AppState {
         nodes = [:]
         childrenOf = [:]
         skipped = []
+        skippedListExpanded = false
         nested = []
         listOpen = []
         selectedURL = nil
@@ -397,6 +400,7 @@ final class AppState {
         nodes = [:]
         childrenOf = [:]
         skipped = []
+        skippedListExpanded = false
         nested = []
         listOpen = []
         selectedURL = nil
@@ -1302,6 +1306,9 @@ final class AppState {
 
     /// Lists files and folders in `url`. When `prefetchNextLevel` is true,
     /// each child folder is listed in the background so the next click is ready.
+    ///
+    /// Does not remeasure. Waiting on `remeasureOneLevel` was what made
+    /// Application Support sit on "Reading folder…" at every enter.
     private func revealImmediateChildren(
         of url: URL,
         prefetchNextLevel: Bool,
@@ -1316,8 +1323,14 @@ final class AppState {
             }
             return
         }
-        listingFolders.insert(url)
-        publishTree()
+        if !force {
+            paintCachedChildren(of: url)
+        }
+        let hasKids = !(childrenOf[url] ?? []).isEmpty
+        if !hasKids {
+            listingFolders.insert(url)
+            publishTree()
+        }
         let generation = scanGeneration
         let shouldPrefetch = prefetchNextLevel
         let limit = childLimit
@@ -1328,14 +1341,23 @@ final class AppState {
                 childLimit: limit,
                 includeHidden: hidden
             )
-            if let self, let cache = await self.sizeCache {
-                let kind = await self.nodes[url]?.kind
-                if kind == .folder {
-                    await self.remeasureOneLevel(url, cache: cache)
-                }
-            }
             let overlay = await self?.overlayCacheSizes(listing) ?? listing
             await self?.applyListing(overlay, parent: url, generation: generation, prefetchNextLevel: shouldPrefetch)
+        }
+    }
+
+    /// Paints cached children so the map is not empty while `listImmediate` runs.
+    private func paintCachedChildren(of url: URL) {
+        guard let cache = sizeCache, let identity = FileIdentity.record(for: url) else { return }
+        if let existing = childrenOf[url], !existing.isEmpty { return }
+        let kids = (try? cache.children(of: identity)) ?? []
+        for folder in kids {
+            if DirectoryWalk.skipNames.contains(folder.name) { continue }
+            if folder.name.hasPrefix(".") { continue }
+            upsert(fileNode(from: folder), parent: url, publishes: false)
+        }
+        if !(childrenOf[url] ?? []).isEmpty {
+            publishTree()
         }
     }
 
@@ -1426,7 +1448,7 @@ final class AppState {
     /// Lists each visible child folder once, without going deeper.
     private func prefetchChildFolders(of url: URL) {
         let folders = children(of: url).filter { $0.isDirectory && !$0.isRollup }
-        for folder in folders.prefix(32) {
+        for folder in folders.prefix(FolderReveal.prefetchLimit) {
             if listedFolders.contains(folder.url) || listingFolders.contains(folder.url) {
                 continue
             }
@@ -1687,13 +1709,14 @@ final class AppState {
             nodes[url] = node
         }
         await bubble(from: url, delta: newSize - old, cache: cache)
-        if listedFolders.contains(url) || nested.contains(url) || url == currentURL {
+        if FolderReveal.shouldRelistDirty(
+            url,
+            current: currentURL,
+            nested: nested,
+            listed: listedFolders
+        ) {
             listedFolders.remove(url)
             revealImmediateChildren(of: url, prefetchNextLevel: false, force: true)
-        } else if let parent = storedParent(of: url),
-                  nested.contains(parent) || listedFolders.contains(parent) || parent == currentURL {
-            listedFolders.remove(parent)
-            revealImmediateChildren(of: parent, prefetchNextLevel: false, force: true)
         }
     }
 

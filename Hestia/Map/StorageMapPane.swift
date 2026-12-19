@@ -189,21 +189,27 @@ struct StorageMapPane: View {
     }
 
     private func partialBanner(dark: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if state.isScanPartial {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if state.isScanPartial {
                         Text(partialBannerCopy)
                             .font(Hearth.ui(12))
                             .foregroundStyle(Hearth.text(dark: dark))
-                        if let summary = SkippedPath.summaryLine(state.skipped) {
-                            Text(summary)
-                                .font(Hearth.mono(11))
-                                .foregroundStyle(Hearth.muted(dark: dark))
-                                .accessibilityIdentifier("skipped-folder-summary")
-                        }
                     }
-                    Spacer()
+                    if let summary = SkippedPath.summaryLine(state.skipped) {
+                        Text(summary)
+                            .font(Hearth.ui(12))
+                            .foregroundStyle(
+                                state.isScanPartial
+                                    ? Hearth.muted(dark: dark)
+                                    : Hearth.text(dark: dark)
+                            )
+                            .accessibilityIdentifier("skipped-folder-summary")
+                    }
+                }
+                Spacer(minLength: 8)
+                if state.isScanPartial {
                     Button("Relaunch") {
                         FullDiskAccess.relaunchApp()
                     }
@@ -212,17 +218,29 @@ struct StorageMapPane: View {
                     .foregroundStyle(Hearth.permanent(dark: dark))
                     .underline()
                 }
-            } else if let summary = SkippedPath.summaryLine(state.skipped) {
-                Text(summary)
-                    .font(Hearth.ui(12))
-                    .foregroundStyle(Hearth.text(dark: dark))
-                    .accessibilityIdentifier("skipped-folder-summary")
+                if !state.skippedChecklist.isEmpty {
+                    Button {
+                        state.skippedListExpanded.toggle()
+                    } label: {
+                        Image(systemName: state.skippedListExpanded ? "minus" : "plus")
+                            .font(Hearth.ui(11, weight: .medium))
+                            .foregroundStyle(Hearth.ember(dark: dark))
+                            .frame(width: 18, height: 18)
+                    }
+                    .buttonStyle(.plain)
+                    .help(state.skippedListExpanded ? "Hide unread folders" : "Show unread folders")
+                    .accessibilityLabel(
+                        state.skippedListExpanded ? "Collapse skipped folders" : "Expand skipped folders"
+                    )
+                    .accessibilityIdentifier("skipped-folder-toggle")
+                }
             }
-            if !state.skippedChecklist.isEmpty {
+            if state.skippedListExpanded, !state.skippedChecklist.isEmpty {
                 SkippedFolderListView(items: state.skippedChecklist, dark: dark)
             }
         }
-        .padding(12)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(
             (state.isScanPartial
                 ? Hearth.permanent(dark: dark).opacity(0.12)
@@ -238,7 +256,7 @@ struct StorageMapPane: View {
                     lineWidth: 1
                 )
         )
-        .padding(.bottom, 12)
+        .padding(.bottom, 8)
         .accessibilityIdentifier("skipped-folder-banner")
     }
 
