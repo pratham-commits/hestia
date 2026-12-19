@@ -1,29 +1,35 @@
 # Hestia
 
-Native macOS app that shows what takes up disk space.
+A native macOS app that maps disk use and can Move to Trash with a preview. Apple Silicon, macOS 14 or later. Swift 6, SwiftUI and AppKit. No third-party libraries, no sandbox, no network calls.
 
-**0.0.2** maps the disk and can Move to Trash with a preview. Sidebar jobs cover Applications, leftovers, large files, developer junk, Homebrew, and plugins. Homebrew and Docker show the command and warn that it is not Trash.
+**0.0.2.** Unsigned. Gatekeeper will warn until a paid Apple Developer ID signs and notarizes a build.
 
-Swift 6, SwiftUI + AppKit, macOS 14+, Apple Silicon. No third-party libraries, no Electron, no web views.
+## What it does
 
-## Open in Xcode
+One window, seven jobs:
 
-This Mac may only have Command Line Tools. If you have Xcode.app:
+- **Storage map** — treemap and list of the disk. Tiles can show which installed app owns a folder.
+- **Applications** — `/Applications`, `~/Applications`, and `/System/Applications`.
+- **Leftovers** — files of gone apps, matched by exact reverse-DNS bundle ID or a known path (including installer packages and receipts). Not a display-name guess.
+- **Large files** — 100 MB or larger, outside Library and a few other skipped folders.
+- **Developer junk** — named cache folders. Docker prune is a command, not Trash.
+- **Homebrew** — formulae and casks. Uninstall is `brew`, with a second confirm. Zap needs an extra checkbox.
+- **Plugins and services** — LaunchAgents, login items, system extensions. Trash only.
 
-```
-open Hestia.xcodeproj
-```
+Files leave disk only through Trash. Homebrew and Docker print the command and say it is not Trash. Full Disk Access is optional; without it, Mail and other protected folders stay unread.
 
-The target is **Hestia**, arm64, macOS 14. Run from the scheme. Full Disk Access is a System Settings permission, not an Xcode capability.
+## Run a build
 
-## Build without Xcode
+Download the `.dmg` from [Releases](https://github.com/pratham-commits/hestia/releases) when one is attached, drag **Hestia** onto **Applications**, then open it. macOS will warn that the developer cannot be verified. That is expected for this unsigned build.
+
+Or build from source:
 
 ```
 ./scripts/build.sh
 open build/Hestia.app
 ```
 
-That compiles every `Hestia/**/*.swift` file with `swiftc` and copies `Info.plist` plus the hearth icon.
+`./scripts/pack-dmg.sh` writes `build/Hestia-<version>.dmg` (unsigned UDZO, with an Applications symlink).
 
 ## Tests
 
@@ -31,6 +37,8 @@ That compiles every `Hestia/**/*.swift` file with `swiftc` and copies `Info.plis
 ./scripts/self-test.sh
 ```
 
-Packer, cache, deletion, job catalogs, lab-only disk checks, then a headless click-through of map, list, select, and Trash. Live Trash uses throwaway temp folders. PNG dumps land in `/tmp/hestia-self-test/`.
+Packer, cache, deletion, job catalogs, lab-only disk checks, disk image contents, then a headless click-through of map, list, select, and Trash. Live Trash uses throwaway temp folders, not Downloads or Documents.
 
-`docs/` and `.cursorrules` are gitignored planning notes. They are not part of the app.
+## License
+
+MIT. See [LICENSE](LICENSE).
