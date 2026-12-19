@@ -2,7 +2,7 @@
 
 A native macOS app that maps disk use and can Move to Trash with a preview. Apple Silicon, macOS 14 or later. Swift 6, SwiftUI and AppKit. No third-party libraries, no sandbox, no network calls.
 
-**0.0.2.** Unsigned. Gatekeeper will warn until a paid Apple Developer ID signs and notarizes a build.
+**0.0.3.** Unsigned. Gatekeeper will warn until a paid Apple Developer ID signs and notarizes a build.
 
 ## What it does
 
