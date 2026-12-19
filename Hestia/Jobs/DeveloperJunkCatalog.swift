@@ -263,14 +263,14 @@ enum DeveloperJunkCatalog {
         return ranked(found)
     }
 
-    /// Hits whose title or path contains `query`.
+    /// Hits whose title or why-line fuzzy-matches `query`, or whose path contains it.
     static func matching(_ hits: [DeveloperJunkHit], query: String) -> [DeveloperJunkHit] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let needle = QueryMatch.needle(from: query)
         if needle.isEmpty { return hits }
         return hits.filter {
-            $0.title.localizedCaseInsensitiveContains(needle)
-                || $0.url.path.localizedCaseInsensitiveContains(needle)
-                || $0.whyLine.localizedCaseInsensitiveContains(needle)
+            QueryMatch.fuzzy($0.title, needle: needle)
+                || QueryMatch.contains($0.url.path, needle: needle)
+                || QueryMatch.fuzzy($0.whyLine, needle: needle)
         }
     }
 

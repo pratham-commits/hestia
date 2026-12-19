@@ -10,6 +10,7 @@ swiftc -parse-as-library \
   -sdk "$SDK" \
   -o "$OUT" \
   "$ROOT/Hestia/Shared/FileNode.swift" \
+  "$ROOT/Hestia/Shared/QueryMatch.swift" \
   "$ROOT/Hestia/Deletion/ProtectedPaths.swift" \
   "$ROOT/Hestia/Deletion/DeletionService.swift" \
   "$ROOT/Hestia/Jobs/ApplicationCatalog.swift" \

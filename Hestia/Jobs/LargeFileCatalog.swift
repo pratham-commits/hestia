@@ -128,13 +128,13 @@ enum LargeFileCatalog {
         return ranked(found)
     }
 
-    /// Files whose name or path contains `query`.
+    /// Files whose name fuzzy-matches `query`, or whose path contains it.
     static func matching(_ files: [LargeFile], query: String) -> [LargeFile] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let needle = QueryMatch.needle(from: query)
         if needle.isEmpty { return files }
         return files.filter {
-            $0.url.lastPathComponent.localizedCaseInsensitiveContains(needle)
-                || $0.url.path.localizedCaseInsensitiveContains(needle)
+            QueryMatch.fuzzy($0.url.lastPathComponent, needle: needle)
+                || QueryMatch.contains($0.url.path, needle: needle)
         }
     }
 

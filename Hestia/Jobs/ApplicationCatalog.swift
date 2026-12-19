@@ -213,20 +213,21 @@ enum ApplicationCatalog {
         }
     }
 
-    /// Apps whose name, bundle ID, version, or path contains `query`.
+    /// Apps whose name, bundle ID, or version fuzzy-matches `query`, or whose
+    /// path contains it. Paths stay contains-only so long folders do not spam.
     static func matching(_ apps: [InstalledApp], query: String) -> [InstalledApp] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let needle = QueryMatch.needle(from: query)
         if needle.isEmpty { return apps }
         return apps.filter { app in
-            if app.name.localizedCaseInsensitiveContains(needle) { return true }
+            if QueryMatch.fuzzy(app.name, needle: needle) { return true }
             if let bundleIdentifier = app.bundleIdentifier,
-               bundleIdentifier.localizedCaseInsensitiveContains(needle) {
+               QueryMatch.fuzzy(bundleIdentifier, needle: needle) {
                 return true
             }
-            if let version = app.version, version.localizedCaseInsensitiveContains(needle) {
+            if let version = app.version, QueryMatch.fuzzy(version, needle: needle) {
                 return true
             }
-            return app.url.path.localizedCaseInsensitiveContains(needle)
+            return QueryMatch.contains(app.url.path, needle: needle)
         }
     }
 

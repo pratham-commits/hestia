@@ -186,18 +186,20 @@ enum LeftoverCatalog {
         }
     }
 
-    /// Groups whose bundle ID, title, path, or why-line contains `query`.
+    /// Groups whose bundle ID or title fuzzy-matches `query`, or whose path
+    /// or why-line contains it. Discovery (`match`) stays exact reverse-DNS.
     static func matching(_ groups: [LeftoverGroup], query: String) -> [LeftoverGroup] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let needle = QueryMatch.needle(from: query)
         if needle.isEmpty { return groups }
         return groups.compactMap { group in
-            if group.bundleID.localizedCaseInsensitiveContains(needle)
-                || group.title.localizedCaseInsensitiveContains(needle) {
+            if QueryMatch.fuzzy(group.bundleID, needle: needle)
+                || QueryMatch.fuzzy(group.title, needle: needle) {
                 return group
             }
             let hits = group.hits.filter {
-                $0.url.path.localizedCaseInsensitiveContains(needle)
-                    || $0.whyLine.localizedCaseInsensitiveContains(needle)
+                QueryMatch.fuzzy($0.url.lastPathComponent, needle: needle)
+                    || QueryMatch.contains($0.url.path, needle: needle)
+                    || QueryMatch.fuzzy($0.whyLine, needle: needle)
             }
             if hits.isEmpty { return nil }
             return LeftoverGroup(bundleID: group.bundleID, hits: hits)
