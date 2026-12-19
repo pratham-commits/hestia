@@ -19,9 +19,6 @@ const total = githubDownloadSum(catalog);
     <p class="kicker"><a href="/">Hestia</a></p>
     <h1>Versions</h1>
     <p class="lede" data-total-downloads>{downloadLabel(total)}</p>
-    <p class="intro">
-      GitHub disk-image downloads. Clicks here also go to Vercel Analytics.
-    </p>
 
     <div class="catalog">
       {
@@ -37,14 +34,12 @@ const total = githubDownloadSum(catalog);
               {downloadLabel(row.dmg?.downloads ?? 0)}
             </p>
             {row.changelog.length > 0 ? (
-              <div class="log">
-                {row.changelog.map((p) => (
-                  <p>{p}</p>
+              <ul class="log">
+                {row.changelog.map((item) => (
+                  <li>{item}</li>
                 ))}
-              </div>
-            ) : (
-              <p class="log muted">No notes on this release.</p>
-            )}
+              </ul>
+            ) : null}
             {row.dmg ? (
               <p>
                 <a

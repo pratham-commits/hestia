@@ -53,17 +53,21 @@ function dmgAsset(assets: GithubAsset[] | undefined): GithubAsset | undefined {
   return (assets ?? []).find((row) => row.name?.endsWith(".dmg"));
 }
 
-/** Drop build-how lines so the catalog stays on what the version did. */
-export function changelogParagraphs(body: string | null | undefined): string[] {
-  return String(body ?? "")
-    .split(/\n{2,}/)
-    .map((p) => p.replace(/\s*\n\s*/g, " ").trim())
-    .filter((p) => p.length > 0)
-    .filter(
-      (p) =>
-        !/Build with `|Pack with `|Run `\.\//.test(p) &&
-        !/^macOS 14\+/.test(p),
-    );
+/** Short product notes. Nothing about signing. */
+const notesByVersion: Record<string, string[]> = {
+  "0.0.3": [
+    "Finds leftover installer files.",
+    "The map can show which app a folder belongs to.",
+  ],
+  "0.0.2": [
+    "Move files to Trash.",
+    "Jobs for leftovers, large files, Homebrew, and plugins.",
+  ],
+  "0.0.1": ["Map of the disk.", "List view."],
+};
+
+export function versionNotes(version: string): string[] {
+  return notesByVersion[version] ?? [];
 }
 
 export function downloadLabel(n: number): string {
@@ -91,7 +95,7 @@ function catalogRow(row: GithubRelease): CatalogRelease | null {
     name: row.name?.trim() || version,
     published: row.published_at ?? "",
     htmlUrl: row.html_url || `https://github.com/${repo}/releases/tag/${tag}`,
-    changelog: changelogParagraphs(row.body),
+    changelog: versionNotes(version),
     dmg,
   };
 }
