@@ -1,4 +1,5 @@
 ---
+import SpeedInsights from "@vercel/speed-insights/astro";
 import "../styles/hearth.css";
 
 type Props = {
@@ -48,5 +49,6 @@ const {
     </main>
     <script is:inline src="/counts.js"></script>
     <script defer src="/_vercel/insights/script.js"></script>
+    <SpeedInsights />
   </body>
 </html>

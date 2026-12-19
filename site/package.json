@@ -8,6 +8,7 @@
     "preview": "astro preview --host 127.0.0.1 --port 4321"
   },
   "dependencies": {
+    "@vercel/speed-insights": "^2.1.1",
     "astro": "^5.16.0"
   }
 }
