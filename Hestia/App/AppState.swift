@@ -1069,7 +1069,7 @@ final class AppState {
         case .developer:
             return developerJunk.first { $0.url == url }?.whyLine ?? "named developer folder"
         case .plugins:
-            return pluginItems.first { $0.url == url }?.whyLine ?? "User-domain plugin or service"
+            return pluginItems.first { $0.url == url }?.whyLine ?? "Plugin, login item, or system extension"
         case .homebrew:
             return "Selected"
         }

@@ -1,4 +1,4 @@
-// User-domain plugins and LaunchAgents. Trash the file; do not unload daemons.
+// Plugins, login items, and system extensions. Trash the file; do not unload.
 // Swift note: this view only lists and asks. It never calls FileManager.
 
 internal import AppKit
@@ -27,7 +27,7 @@ struct PluginsPane: View {
                     Text("Plugins and services")
                         .font(Hearth.title(28, display: true))
                         .foregroundStyle(Hearth.text(dark: dark))
-                    Text("User-domain plugins and LaunchAgents we can name by bundle ID · v1 does not unload system daemons")
+                    Text("Plugins, login items, and system extensions we can name by bundle ID · Hestia does not unload or disable them")
                         .font(Hearth.ui(13))
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }
@@ -171,7 +171,7 @@ struct PluginsPane: View {
             isListing: state.isListingPlugins,
             loading: "Reading plugins…",
             noMatch: "No plugins match.",
-            idle: "No user-domain plugins or LaunchAgents we can name by bundle ID."
+            idle: "No plugins, login items, or system extensions we can name by bundle ID."
         )
         return Text(text)
             .font(Hearth.ui(13))

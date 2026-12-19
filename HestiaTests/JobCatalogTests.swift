@@ -115,6 +115,13 @@ enum JobCatalogTests {
         failed += check("plugin lab LaunchAgents is a search root", pluginLabRoot())
         failed += check("plugin scale many agents", pluginScale())
         failed += check("plugin skips a rollup", pluginSkipsRollup())
+        failed += check("plugin login item uses bundle ID", pluginLoginItem())
+        failed += check("plugin system extension uses bundle ID", pluginSystemExtension())
+        failed += check("plugin login item why-line", pluginLoginItemWhy())
+        failed += check("plugin skips a nameless login item", pluginSkipsNamelessLoginItem())
+        failed += check("plugin lab LoginItems is a search root", pluginLabLoginRoot())
+        failed += check("plugin lab SystemExtensions is a search root", pluginLabSystemExtensionRoot())
+        failed += check("plugin grouped includes login items last", pluginGroupedIncludesLoginItems())
         failed += check("skipped checklist collapses children", skippedChecklistCollapsesChildren())
         failed += check("skipped checklist drops duplicate URLs", skippedChecklistDropsDuplicates())
         failed += check("skipped checklist sorts by path", skippedChecklistSortsByPath())
@@ -1573,6 +1580,105 @@ enum JobCatalogTests {
             home: home
         )
         return items.isEmpty
+    }
+
+    static func pluginLoginItem() -> Bool {
+        let folder = library("LoginItems")
+        let node = leaf(
+            "app.hestia.lablogin.app",
+            folder.appendingPathComponent("app.hestia.lablogin.app"),
+            400,
+            .folder
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(folder, [node]),
+            installedIDs: [],
+            bundleIDAt: { _ in "app.hestia.lablogin" },
+            home: home
+        )
+        return items.first?.kind == .loginItem
+            && items.first?.identifier == "app.hestia.lablogin"
+    }
+
+    static func pluginSystemExtension() -> Bool {
+        let folder = library("SystemExtensions")
+        let node = leaf(
+            "app.hestia.labext.systemextension",
+            folder.appendingPathComponent("app.hestia.labext.systemextension"),
+            800,
+            .folder
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(folder, [node]),
+            installedIDs: [],
+            bundleIDAt: { _ in "app.hestia.labext" },
+            home: home
+        )
+        return items.first?.kind == .systemExtension
+            && items.first?.identifier == "app.hestia.labext"
+    }
+
+    static func pluginLoginItemWhy() -> Bool {
+        let folder = library("LoginItems")
+        let node = leaf(
+            "app.hestia.lablogin.app",
+            folder.appendingPathComponent("app.hestia.lablogin.app"),
+            400,
+            .folder
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(folder, [node]),
+            installedIDs: [],
+            bundleIDAt: { _ in "app.hestia.lablogin" },
+            home: home
+        )
+        return items.first?.whyLine == "Login item · app is not installed"
+    }
+
+    static func pluginSkipsNamelessLoginItem() -> Bool {
+        let folder = library("LoginItems")
+        let node = leaf("Helper.app", folder.appendingPathComponent("Helper.app"), 400, .folder)
+        let items = PluginCatalog.items(
+            childrenOf: kids(folder, [node]),
+            installedIDs: [],
+            bundleIDAt: { _ in nil },
+            home: home
+        )
+        return items.isEmpty
+    }
+
+    static func pluginLabLoginRoot() -> Bool {
+        pluginLabHas("Library/LoginItems", kind: .loginItem)
+    }
+
+    static func pluginLabSystemExtensionRoot() -> Bool {
+        pluginLabHas("Library/SystemExtensions", kind: .systemExtension)
+    }
+
+    static func pluginLabHas(_ relative: String, kind: PluginKind) -> Bool {
+        let lab = URL(fileURLWithPath: "/tmp/hestia-trash-lab", isDirectory: true)
+        let url = lab.appendingPathComponent(relative, isDirectory: true)
+        return PluginCatalog.searchRoots(home: home, lab: lab).contains {
+            $0.kind == kind
+                && ApplicationCatalog.normalizedPath($0.url) == ApplicationCatalog.normalizedPath(url)
+        }
+    }
+
+    static func pluginGroupedIncludesLoginItems() -> Bool {
+        let logins = library("LoginItems")
+        let node = leaf(
+            "app.hestia.lablogin.app",
+            logins.appendingPathComponent("app.hestia.lablogin.app"),
+            400,
+            .folder
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(logins, [node]),
+            installedIDs: [],
+            bundleIDAt: { _ in "app.hestia.lablogin" },
+            home: home
+        )
+        return PluginCatalog.grouped(items).map(\.kind) == [.loginItem]
     }
 
     static func kids(_ folder: URL, _ nodes: [FileNode]) -> (URL) -> [FileNode] {
