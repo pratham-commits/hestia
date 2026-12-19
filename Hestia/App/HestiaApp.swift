@@ -2,10 +2,14 @@
 // Swift note: `App` is the SwiftUI application type. `WindowGroup` opens the window.
 
 internal import SwiftUI
+internal import AppKit
 
 /// Hestia application.
 @main
 struct HestiaApp: App {
+    /// Applies the Dock icon after launch.
+    @NSApplicationDelegateAdaptor(HestiaAppDelegate.self) private var appDelegate
+
     /// Runs the headless self-test when launched with `--self-test`.
     init() {
         LayoutSelfTest.runIfNeeded()
