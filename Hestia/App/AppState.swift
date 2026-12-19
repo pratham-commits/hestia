@@ -691,27 +691,20 @@ final class AppState {
             exists: { FileManager.default.fileExists(atPath: $0.path) },
             home: home
         )
-        developerJunk = treeHits
         developerJunkTask = Task.detached { [weak self] in
             let disk = DeveloperJunkCatalog.hitsOnDisk(home: home)
-            await self?.applyDeveloperJunk(disk)
+            if Task.isCancelled { return }
+            let filled = DeveloperJunkCatalog.withMeasuredSizes(
+                DeveloperJunkCatalog.ranked(treeHits + disk)
+            )
+            if Task.isCancelled { return }
+            await self?.applyDeveloperJunk(filled)
         }
     }
 
-    /// Merges a disk walk into the Developer junk list.
-    private func applyDeveloperJunk(_ disk: [DeveloperJunkHit]) {
-        var merged = developerJunk
-        var seen = Set(merged.map { ApplicationCatalog.normalizedPath($0.url) })
-        for hit in disk {
-            let path = ApplicationCatalog.normalizedPath(hit.url)
-            if seen.contains(path) { continue }
-            seen.insert(path)
-            merged.append(hit)
-        }
-        developerJunk = merged.sorted { lhs, rhs in
-            if lhs.size != rhs.size { return lhs.size > rhs.size }
-            return lhs.url.path < rhs.url.path
-        }
+    /// Publishes measured Developer junk rows, largest first.
+    private func applyDeveloperJunk(_ hits: [DeveloperJunkHit]) {
+        developerJunk = DeveloperJunkCatalog.ranked(hits)
         isListingDeveloperJunk = false
     }
 
@@ -735,7 +728,7 @@ final class AppState {
     private func applyHomebrew(
         _ loaded: (packages: [HomebrewPackage], prefix: URL, error: String?)
     ) {
-        homebrewPackages = loaded.packages.map { package in
+        homebrewPackages = HomebrewCatalog.ranked(loaded.packages.map { package in
             var next = package
             next.size = sizeOf(
                 HomebrewCatalog.installURL(
@@ -745,7 +738,7 @@ final class AppState {
                 )
             )
             return next
-        }
+        })
         homebrewPrefix = loaded.prefix
         homebrewError = loaded.error
         isListingHomebrew = false

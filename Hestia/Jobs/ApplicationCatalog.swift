@@ -207,18 +207,15 @@ enum ApplicationCatalog {
                 }
             }
         }
-        return found.sorted { lhs, rhs in
-            if lhs.size != rhs.size { return lhs.size > rhs.size }
-            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-        }
+        return ranked(found)
     }
 
     /// Apps whose name, bundle ID, or version fuzzy-matches `query`, or whose
     /// path contains it. Paths stay contains-only so long folders do not spam.
     static func matching(_ apps: [InstalledApp], query: String) -> [InstalledApp] {
         let needle = QueryMatch.needle(from: query)
-        if needle.isEmpty { return apps }
-        return apps.filter { app in
+        if needle.isEmpty { return ranked(apps) }
+        return ranked(apps.filter { app in
             if QueryMatch.fuzzy(app.name, needle: needle) { return true }
             if let bundleIdentifier = app.bundleIdentifier,
                QueryMatch.fuzzy(bundleIdentifier, needle: needle) {
@@ -228,6 +225,14 @@ enum ApplicationCatalog {
                 return true
             }
             return QueryMatch.contains(app.url.path, needle: needle)
+        })
+    }
+
+    /// Largest app first, then name.
+    static func ranked(_ apps: [InstalledApp]) -> [InstalledApp] {
+        apps.sorted { lhs, rhs in
+            if lhs.size != rhs.size { return lhs.size > rhs.size }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
     }
 

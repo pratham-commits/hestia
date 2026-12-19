@@ -70,8 +70,8 @@ enum HomebrewCatalog {
     /// Packages whose token fuzzy-matches `query`.
     static func matching(_ packages: [HomebrewPackage], query: String) -> [HomebrewPackage] {
         let needle = QueryMatch.needle(from: query)
-        if needle.isEmpty { return packages }
-        return packages.filter { QueryMatch.fuzzy($0.name, needle: needle) }
+        if needle.isEmpty { return ranked(packages) }
+        return ranked(packages.filter { QueryMatch.fuzzy($0.name, needle: needle) })
     }
 
     /// Formulae then casks, each size descending.
@@ -79,7 +79,7 @@ enum HomebrewCatalog {
         _ packages: [HomebrewPackage]
     ) -> [(kind: HomebrewKind, packages: [HomebrewPackage])] {
         HomebrewKind.allCases.compactMap { kind in
-            let rows = packages.filter { $0.kind == kind }
+            let rows = ranked(packages.filter { $0.kind == kind })
             if rows.isEmpty { return nil }
             return (kind, rows)
         }
@@ -124,7 +124,8 @@ enum HomebrewCatalog {
         }
     }
 
-    private static func ranked(_ packages: [HomebrewPackage]) -> [HomebrewPackage] {
+    /// Formulae then casks, and within a kind the largest package first.
+    static func ranked(_ packages: [HomebrewPackage]) -> [HomebrewPackage] {
         packages.sorted { lhs, rhs in
             if lhs.kind != rhs.kind {
                 return lhs.kind == .formula

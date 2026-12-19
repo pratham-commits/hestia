@@ -131,11 +131,11 @@ enum LargeFileCatalog {
     /// Files whose name fuzzy-matches `query`, or whose path contains it.
     static func matching(_ files: [LargeFile], query: String) -> [LargeFile] {
         let needle = QueryMatch.needle(from: query)
-        if needle.isEmpty { return files }
-        return files.filter {
+        if needle.isEmpty { return ranked(files) }
+        return ranked(files.filter {
             QueryMatch.fuzzy($0.url.lastPathComponent, needle: needle)
                 || QueryMatch.contains($0.url.path, needle: needle)
-        }
+        })
     }
 
     /// Merges tree hits and disk hits, largest first.

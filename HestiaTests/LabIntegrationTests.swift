@@ -18,6 +18,7 @@ enum LabIntegrationTests {
         failed += check("large files on a small lab stay empty", largeFilesSmallLab())
         failed += check("scale leftover folders on disk", leftoverScaleOnDisk())
         failed += check("scale named junk folders on disk", developerJunkScaleOnDisk())
+        failed += check("developer junk on-disk rows have sizes", developerJunkOnDiskHasSizes())
         failed += check("Documents under the fake home never go to Trash", documentsStay())
         if failed == 0 {
             fputs("lab integration tests passed\n", stdout)
@@ -240,9 +241,30 @@ enum LabIntegrationTests {
                 home: lab.home,
                 lab: lab.lab
             )
-            return hits.count == 30 && hits.allSatisfy { $0.url.lastPathComponent == "node_modules" }
+            return hits.count == 30
+                && hits.allSatisfy { $0.url.lastPathComponent == "node_modules" }
+                && hits.allSatisfy { $0.size > 0 }
         } catch {
             fputs("developerJunkScaleOnDisk error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    static func developerJunkOnDiskHasSizes() -> Bool {
+        do {
+            let lab = try seededLab()
+            defer { lab.remove() }
+            let hits = DeveloperJunkCatalog.hitsOnDisk(home: lab.home, lab: lab.lab)
+            let names = Set(hits.map(\.url.lastPathComponent))
+            return names.contains("node_modules")
+                && names.contains(".venv")
+                && hits.allSatisfy { $0.size > 0 }
+                && hits == hits.sorted { lhs, rhs in
+                    if lhs.size != rhs.size { return lhs.size > rhs.size }
+                    return lhs.url.path < rhs.url.path
+                }
+        } catch {
+            fputs("developerJunkOnDiskHasSizes error: \(error)\n", stderr)
             return false
         }
     }

@@ -266,18 +266,18 @@ enum DeveloperJunkCatalog {
     /// Hits whose title or why-line fuzzy-matches `query`, or whose path contains it.
     static func matching(_ hits: [DeveloperJunkHit], query: String) -> [DeveloperJunkHit] {
         let needle = QueryMatch.needle(from: query)
-        if needle.isEmpty { return hits }
-        return hits.filter {
+        if needle.isEmpty { return ranked(hits) }
+        return ranked(hits.filter {
             QueryMatch.fuzzy($0.title, needle: needle)
                 || QueryMatch.contains($0.url.path, needle: needle)
                 || QueryMatch.fuzzy($0.whyLine, needle: needle)
-        }
+        })
     }
 
-    /// Hits grouped in pane order, dropping empty groups.
+    /// Hits grouped in pane order, each group largest first.
     static func grouped(_ hits: [DeveloperJunkHit]) -> [(group: DeveloperJunkGroup, hits: [DeveloperJunkHit])] {
         DeveloperJunkGroup.allCases.compactMap { group in
-            let rows = hits.filter { $0.group == group }
+            let rows = ranked(hits.filter { $0.group == group })
             if rows.isEmpty { return nil }
             return (group, rows)
         }
@@ -295,21 +295,76 @@ enum DeveloperJunkCatalog {
         }
     }
 
-    /// Allocated size of a folder, or zero when unread.
+    /// On-disk size of `url` and every descendant, skipping symbolic links.
+    ///
+    /// `totalFileAllocatedSize` on a directory is the folder inode, not the
+    /// tree. Named junk (`.next`, `node_modules`, `.venv`) must walk contents.
     static func folderSize(at url: URL) -> Int64 {
-        let keys: Set<URLResourceKey> = [.totalFileAllocatedSizeKey, .fileSizeKey, .isDirectoryKey]
+        let keys: Set<URLResourceKey> = [
+            .isDirectoryKey,
+            .isPackageKey,
+            .isSymbolicLinkKey,
+            .totalFileAllocatedSizeKey,
+            .fileAllocatedSizeKey,
+            .fileSizeKey,
+        ]
         guard let values = try? url.resourceValues(forKeys: keys) else { return 0 }
-        if let allocated = values.totalFileAllocatedSize {
-            return Int64(allocated)
+        if values.isSymbolicLink == true { return 0 }
+        let isPackage = values.isPackage == true
+        let isDir = values.isDirectory == true && !isPackage
+        if !isDir { return allocatedSize(values) }
+
+        var total = allocatedSize(values)
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(
+            at: url,
+            includingPropertiesForKeys: Array(keys),
+            options: []
+        ) else {
+            return total
         }
-        return Int64(values.fileSize ?? 0)
+        while let child = enumerator.nextObject() as? URL {
+            if Task.isCancelled { break }
+            guard let childValues = try? child.resourceValues(forKeys: keys) else { continue }
+            if childValues.isSymbolicLink == true {
+                enumerator.skipDescendants()
+                continue
+            }
+            total += allocatedSize(childValues)
+        }
+        return total
     }
 
-    private static func ranked(_ hits: [DeveloperJunkHit]) -> [DeveloperJunkHit] {
-        hits.sorted { lhs, rhs in
+    /// Walks any hit still at size 0 so the list never shows a blank size.
+    static func withMeasuredSizes(_ hits: [DeveloperJunkHit]) -> [DeveloperJunkHit] {
+        ranked(hits.map { hit in
+            if hit.size > 0 { return hit }
+            if Task.isCancelled { return hit }
+            var next = hit
+            next.size = folderSize(at: hit.url)
+            return next
+        })
+    }
+
+    /// Deduplicates by path, keeps the larger size, largest first.
+    static func ranked(_ hits: [DeveloperJunkHit]) -> [DeveloperJunkHit] {
+        var byPath: [String: DeveloperJunkHit] = [:]
+        for hit in hits {
+            let path = ApplicationCatalog.normalizedPath(hit.url)
+            if let existing = byPath[path], existing.size >= hit.size { continue }
+            byPath[path] = hit
+        }
+        return Array(byPath.values).sorted { lhs, rhs in
             if lhs.size != rhs.size { return lhs.size > rhs.size }
             return lhs.url.path < rhs.url.path
         }
+    }
+
+    /// Allocated bytes for one file or folder inode.
+    private static func allocatedSize(_ values: URLResourceValues) -> Int64 {
+        if let allocated = values.totalFileAllocatedSize { return Int64(allocated) }
+        if let allocated = values.fileAllocatedSize { return Int64(allocated) }
+        return Int64(values.fileSize ?? 0)
     }
 
     private static func collectNamed(
