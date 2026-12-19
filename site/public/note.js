@@ -2,11 +2,13 @@
   const form = document.querySelector("[data-note]");
   const note = form ? form.querySelector("textarea[name=message]") : null;
   const send = form ? form.querySelector("[type=submit]") : null;
+  const report = form ? form.querySelector("[data-report]") : null;
   const endpoint = form ? form.getAttribute("data-note") : "";
   if (!form || !note || !send || !endpoint) return;
 
   const idle = "Send";
-  let reportUrl = "";
+  const issueUrl =
+    /^https:\/\/github\.com\/pratham-commits\/hestia\/issues\/\d+$/;
 
   const setControl = (text, { busy = false } = {}) => {
     send.textContent = text;
@@ -14,20 +16,29 @@
     send.setAttribute("aria-busy", busy ? "true" : "false");
   };
 
+  const hideReport = () => {
+    if (!report) return;
+    report.hidden = true;
+    report.removeAttribute("href");
+  };
+
+  const showReport = (url) => {
+    if (!report) return;
+    report.href = url;
+    report.hidden = false;
+  };
+
   note.addEventListener("input", () => {
-    reportUrl = "";
     if (!send.disabled && send.textContent !== idle) setControl(idle);
   });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (reportUrl) {
-      window.open(reportUrl, "_blank", "noopener");
-      return;
-    }
+    hideReport();
     const message = note.value.trim();
     if (message.length < 2) {
-      setControl("Write a short note.");
+      setControl(idle);
+      note.reportValidity();
       return;
     }
     setControl("Sending…", { busy: true });
@@ -43,18 +54,11 @@
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error("send");
       note.value = "";
-      const url =
-        typeof body.url === "string" &&
-        /^https:\/\/github\.com\/pratham-commits\/hestia\/issues\/\d+$/.test(
-          body.url,
-        )
-          ? body.url
-          : "";
+      setControl(idle);
+      const url = typeof body.url === "string" && issueUrl.test(body.url) ? body.url : "";
       if (url) {
-        reportUrl = url;
-        setControl("Open the report");
-      } else {
-        setControl("Sent.");
+        showReport(url);
+        window.open(url, "_blank", "noopener");
       }
     } catch {
       setControl("Could not send.");

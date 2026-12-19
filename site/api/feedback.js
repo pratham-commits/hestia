@@ -4,8 +4,10 @@
 import {
   allowedOrigin,
   parseMessage,
+  rateLimit,
   readJson,
   send,
+  sendLimited,
   titleFrom,
 } from "./origin.js";
 
@@ -121,6 +123,11 @@ export default async function handler(req, res) {
   }
   if (!allowedOrigin(req)) {
     send(res, 403, { ok: false });
+    return;
+  }
+  const limited = rateLimit(req);
+  if (limited.limited) {
+    sendLimited(res, limited.retryAfter);
     return;
   }
 

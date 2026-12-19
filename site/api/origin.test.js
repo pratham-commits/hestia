@@ -1,13 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowedOrigin, parseMessage, titleFrom } from "./origin.js";
+import {
+  allowedOrigin,
+  parseMessage,
+  RATE_MAX,
+  rateLimit,
+  resetRateLimitForTests,
+  titleFrom,
+} from "./origin.js";
 import handler, { issueBody } from "./issues.js";
 
 function mockRes() {
   return {
     statusCode: 200,
     body: null,
-    setHeader() {},
+    headers: {},
+    setHeader(key, value) {
+      this.headers[key] = value;
+    },
     status(code) {
       this.statusCode = code;
       return this;
@@ -16,6 +26,18 @@ function mockRes() {
       this.body = payload;
       return this;
     },
+  };
+}
+
+function postReq(ip = "203.0.113.8") {
+  return {
+    method: "POST",
+    headers: {
+      origin: "https://hestia-mac.vercel.app",
+      host: "hestia-mac.vercel.app",
+      "x-forwarded-for": ip,
+    },
+    body: { message: "Hestia lab test", website: "" },
   };
 }
 
@@ -69,6 +91,7 @@ test("issueBody warns that the report is public", () => {
 });
 
 test("issues API is 503 when GITHUB_ISSUES_TOKEN is missing", async () => {
+  resetRateLimitForTests();
   const prev = process.env.GITHUB_ISSUES_TOKEN;
   delete process.env.GITHUB_ISSUES_TOKEN;
   try {
@@ -86,6 +109,44 @@ test("issues API is 503 when GITHUB_ISSUES_TOKEN is missing", async () => {
     );
     assert.equal(res.statusCode, 503);
     assert.deepEqual(res.body, { ok: false });
+  } finally {
+    if (prev !== undefined) process.env.GITHUB_ISSUES_TOKEN = prev;
+    else delete process.env.GITHUB_ISSUES_TOKEN;
+  }
+});
+
+test("rateLimit returns 429 after RATE_MAX hits from one IP", () => {
+  resetRateLimitForTests();
+  const req = {
+    headers: { "x-forwarded-for": "198.51.100.20, 127.0.0.1" },
+  };
+  for (let i = 0; i < RATE_MAX; i += 1) {
+    assert.equal(rateLimit(req).limited, false);
+  }
+  const blocked = rateLimit(req);
+  assert.equal(blocked.limited, true);
+  assert.ok(blocked.retryAfter >= 1);
+  assert.equal(rateLimit({ headers: { "x-forwarded-for": "198.51.100.21" } }).limited, false);
+});
+
+test("issues API returns 429 without secrets", async () => {
+  resetRateLimitForTests();
+  const prev = process.env.GITHUB_ISSUES_TOKEN;
+  delete process.env.GITHUB_ISSUES_TOKEN;
+  try {
+    for (let i = 0; i < RATE_MAX; i += 1) {
+      const res = mockRes();
+      await handler(postReq(), res);
+      assert.notEqual(res.statusCode, 429);
+    }
+    const limited = mockRes();
+    await handler(postReq(), limited);
+    assert.equal(limited.statusCode, 429);
+    assert.deepEqual(limited.body, { ok: false });
+    assert.ok(limited.headers["Retry-After"]);
+    assert.equal(JSON.stringify(limited.body).includes("ntn_"), false);
+    assert.equal(JSON.stringify(limited.body).includes("ghp_"), false);
+    assert.equal(JSON.stringify(limited.headers).includes("ntn_"), false);
   } finally {
     if (prev !== undefined) process.env.GITHUB_ISSUES_TOKEN = prev;
     else delete process.env.GITHUB_ISSUES_TOKEN;
