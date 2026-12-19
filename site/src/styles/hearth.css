@@ -250,14 +250,19 @@ h2 {
   font-family: "SF Mono", ui-monospace, Menlo, monospace;
 }
 
-.kicker a {
-  color: var(--muted);
+.back {
+  margin: 0 0 1.6rem;
+  font-size: 15px;
+}
+
+.back a {
+  color: var(--accent);
   text-decoration: none;
 }
 
-.kicker a:hover,
-.kicker a:focus-visible {
-  color: var(--accent);
+.back a:hover,
+.back a:focus-visible {
+  text-decoration: underline;
 }
 
 .trash {
