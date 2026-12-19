@@ -97,6 +97,7 @@ enum LayoutSelfTest {
         failed += check("ownership paints a Library folder as its app", ownershipMapPaintsOwner())
         failed += check("ownership legend names the app", ownershipLegendRenders())
         failed += check("ownership index is reused across lookups", ownershipIndexIsReused())
+        failed += check("opening Storage still has app owners", storageJobKeepsOwners())
         return failed == 0
     }
 
@@ -1193,6 +1194,16 @@ enum LayoutSelfTest {
             if state.owner(of: pages) != nil { hits += 1 }
         }
         return hits == 200 && Date().timeIntervalSince(start) < 0.25
+    }
+
+    @MainActor
+    private static func storageJobKeepsOwners() -> Bool {
+        let state = AppState()
+        state.installTestTree(appsFixture())
+        state.openJob(.largeFiles)
+        state.openJob(.storage)
+        let pages = URL(fileURLWithPath: "/Applications/Pages.app")
+        return state.job == .storage && state.owner(of: pages) != nil
     }
 
     @MainActor

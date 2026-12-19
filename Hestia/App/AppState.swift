@@ -491,7 +491,9 @@ final class AppState {
         case .plugins:
             preparePluginsJob()
         case .storage:
-            break
+            // Owner chips on the map need the Applications list. Listing
+            // those three folders is read-only and cheap.
+            prepareApplicationsJob()
         }
     }
 
@@ -1635,6 +1637,7 @@ final class AppState {
             }
         }
         publishTree()
+        prepareApplicationsJob()
     }
 
     /// `FileNode` for a cached folder.

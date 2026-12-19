@@ -133,6 +133,7 @@ enum JobCatalogTests {
         failed += check("ownership longest prefix wins", ownershipLongestPrefixWins())
         failed += check("ownership team-prefixed container matches", ownershipTeamPrefix())
         failed += check("ownership skips a gone app", ownershipSkipsGoneApp())
+        failed += check("ownership is empty when no apps are installed", ownershipEmptyWithoutApps())
         failed += check("ownership pigment is stable", ownershipPigmentStable())
         failed += check("ownership inspect line names the app", ownershipOwnedByLine())
         failed += check("leftover cookies file is a hit", leftoverCookies())
@@ -2005,6 +2006,15 @@ enum JobCatalogTests {
         let index = ownershipIndex()
         let folder = home.appendingPathComponent(
             "Library/Application Support/com.gone.app",
+            isDirectory: true
+        )
+        return index.owner(of: folder) == nil
+    }
+
+    static func ownershipEmptyWithoutApps() -> Bool {
+        let index = OwnershipIndex.make(apps: [], home: home)
+        let folder = home.appendingPathComponent(
+            "Library/Application Support/Slack",
             isDirectory: true
         )
         return index.owner(of: folder) == nil

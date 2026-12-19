@@ -117,6 +117,9 @@ struct StorageMapPane: View {
         }
         .padding(28)
         .background(Hearth.windowBackground(dark: dark))
+        .task {
+            state.prepareApplicationsJob()
+        }
     }
 
     private func crumbRow(dark: Bool) -> some View {
