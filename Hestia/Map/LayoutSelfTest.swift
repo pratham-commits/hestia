@@ -90,6 +90,8 @@ enum LayoutSelfTest {
         failed += check("skipped checklist shows on the storage map", skippedChecklistRenders())
         failed += check("unreadable lab folder is recorded as skipped", skippedUnreadableLabWalk())
         failed += check("refreshing an unreadable folder fills the checklist", refreshUnreadableFillsChecklist())
+        failed += check("ownership paints a Library folder as its app", ownershipMapPaintsOwner())
+        failed += check("ownership legend names the app", ownershipLegendRenders())
         return failed == 0
     }
 
@@ -1042,6 +1044,46 @@ enum LayoutSelfTest {
             && state.skippedChecklist.contains {
                 $0.displayReason == "Could not read this folder"
             }
+    }
+
+    @MainActor
+    private static func ownershipMapPaintsOwner() -> Bool {
+        let home = URL(fileURLWithPath: "/Users/pratham", isDirectory: true)
+        let slackURL = home.appendingPathComponent("Library/Application Support/Slack", isDirectory: true)
+        let cachesURL = home.appendingPathComponent("Library/Caches", isDirectory: true)
+        let slackApp = InstalledApp(
+            url: URL(fileURLWithPath: "/Applications/Slack.app"),
+            name: "Slack",
+            version: "1.0",
+            bundleIdentifier: "com.slack.Slack",
+            size: 80_000_000,
+            location: .computer
+        )
+        let index = OwnershipIndex.make(apps: [slackApp], home: home)
+        let root = file("Library", home.appendingPathComponent("Library").path, 10_000_000_000, .folder, [
+            file("Slack", slackURL.path, 8_000_000_000, .folder),
+            file("Caches", cachesURL.path, 2_000_000_000, .folder),
+        ])
+        let view = makeView(root: root)
+        view.ownerOf = { index.owner(of: $0) }
+        view.relayout()
+        dump(view, name: "map-ownership-slack.png")
+        return index.owner(of: slackURL)?.appName == "Slack"
+            && index.owner(of: cachesURL) == nil
+            && view.tiles.contains { $0.node.name == "Slack" }
+    }
+
+    @MainActor
+    private static func ownershipLegendRenders() -> Bool {
+        let owner = FolderOwner(bundleID: "com.slack.Slack", appName: "Slack", pigment: 0)
+        return dumpRendered(
+            MapLegendView(dark: false, owners: [owner])
+                .frame(width: 640, height: 36)
+                .padding(12)
+                .background(Hearth.plaster),
+            name: "map-ownership-legend.png",
+            minBytes: 2_000
+        )
     }
 
     private static func dumpView(_ view: NSView, name: String) {

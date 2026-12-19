@@ -18,6 +18,7 @@ struct TreemapView: NSViewRepresentable {
     var onNest: (FileNode) -> Void
     var onEnter: (FileNode) -> Void
     var onCollapse: (URL) -> Void
+    var ownerOf: (URL) -> FolderOwner? = { _ in nil }
 
     func makeNSView(context: Context) -> TreemapNSView {
         let view = TreemapNSView()
@@ -33,6 +34,7 @@ struct TreemapView: NSViewRepresentable {
         view.onNest = onNest
         view.onEnter = onEnter
         view.onCollapse = onCollapse
+        view.ownerOf = ownerOf
         return view
     }
 
@@ -42,6 +44,7 @@ struct TreemapView: NSViewRepresentable {
         view.onNest = onNest
         view.onEnter = onEnter
         view.onCollapse = onCollapse
+        view.ownerOf = ownerOf
         view.selectedURL = selected
         view.selectedURLs = selectedURLs
         view.isSelecting = isSelecting
