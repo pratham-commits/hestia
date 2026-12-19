@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "astro dev --host 127.0.0.1 --port 4321",
     "build": "astro build",
-    "preview": "astro preview --host 127.0.0.1 --port 4321"
+    "preview": "astro preview --host 127.0.0.1 --port 4321",
+    "test": "node --test api/origin.test.js"
   },
   "dependencies": {
     "@vercel/speed-insights": "^2.1.1",

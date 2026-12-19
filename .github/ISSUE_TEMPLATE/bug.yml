@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Needs a GitHub account. This report is public.
+      value: This report is public. Prefer the site form at https://hestia-mac.vercel.app/issues if you do not have a GitHub account. Do not paste secrets.
   - type: textarea
     id: what-happened
     attributes:

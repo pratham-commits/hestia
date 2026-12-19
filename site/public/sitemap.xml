@@ -8,4 +8,12 @@
     <loc>https://hestia-mac.vercel.app/versions</loc>
     <changefreq>weekly</changefreq>
   </url>
+  <url>
+    <loc>https://hestia-mac.vercel.app/issues</loc>
+    <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://hestia-mac.vercel.app/feedback</loc>
+    <changefreq>monthly</changefreq>
+  </url>
 </urlset>

@@ -1,0 +1,31 @@
+---
+import Site from "../layouts/Site.astro";
+---
+
+<Site
+  title="Give feedback · Hestia"
+  description="Send a private note about Hestia. It is not posted on GitHub."
+>
+  <h2>Give feedback</h2>
+  <p class="intro">A private note. Not posted on GitHub.</p>
+  <form class="feedback" data-note="/api/feedback">
+    <label class="vh" for="feedback-note">Your note</label>
+    <textarea
+      id="feedback-note"
+      name="message"
+      required
+      maxlength="4000"
+      rows="4"
+      placeholder="A short note."></textarea>
+    <input
+      class="hp"
+      type="text"
+      name="website"
+      tabindex="-1"
+      autocomplete="off"
+      aria-hidden="true"
+    />
+    <button type="submit" aria-live="polite">Send</button>
+  </form>
+  <script is:inline src="/note.js"></script>
+</Site>
