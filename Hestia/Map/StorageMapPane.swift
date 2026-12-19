@@ -1,6 +1,7 @@
 // Storage job: Map | List, back, crumbs, and the incomplete-scan banner.
 // Swift note: `@Environment(AppState.self)` is the shared window state.
 
+internal import AppKit
 internal import SwiftUI
 
 /// Storage job: Map | List, crumbs, inspect bar, and incomplete-scan banner.
@@ -140,8 +141,11 @@ struct StorageMapPane: View {
                     }
                     let last = i == crumbs.count - 1
                     if last {
-                        Text(crumb.name)
+                        Button(crumb.name) { copyFinderPath() }
+                            .buttonStyle(.plain)
                             .foregroundStyle(Hearth.text(dark: dark))
+                            .help("Copy path")
+                            .accessibilityLabel("Copy path")
                     } else {
                         Button(crumb.name) { state.enter(crumb.url) }
                             .buttonStyle(.plain)
@@ -153,6 +157,14 @@ struct StorageMapPane: View {
             Spacer()
         }
         .padding(.bottom, 8)
+    }
+
+    /// Copies the current folder path for Finder Go to Folder.
+    private func copyFinderPath() {
+        guard let path = HestiaURLs.finderPastePath(for: state.currentURL) else { return }
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(path, forType: .string)
     }
 
     private func viewToggle(dark: Bool) -> some View {

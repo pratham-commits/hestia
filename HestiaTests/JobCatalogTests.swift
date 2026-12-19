@@ -27,6 +27,9 @@ enum JobCatalogTests {
         failed += check("LaunchAgent Label is a leftover", leftoverLaunchAgent())
         failed += check("leftover why-line names the bundle ID", leftoverWhy())
         failed += check("lab leftover folder is a search root", leftoverLabRoot())
+        failed += check("leftover skips /Library/LaunchDaemons", leftoverSkipsSystemLaunchDaemons())
+        failed += check("leftover skips /Library/PrivilegedHelperTools", leftoverSkipsSystemPrivilegedHelpers())
+        failed += check("leftover still has lab LaunchDaemons", leftoverLabHasLaunchDaemons())
         failed += check("large files keep 100 MB and drop smaller", largeFilesFloor())
         failed += check("large files skip Documents", largeFilesSkipDocuments())
         failed += check("developer junk matches node_modules", developerJunkNamed())
@@ -42,6 +45,7 @@ enum JobCatalogTests {
         failed += check("leftover empty query returns all", leftoverEmptyQuery())
         failed += check("leftover skips a rollup", leftoverSkipsRollup())
         failed += check("leftover skips a protected path", leftoverSkipsProtected())
+        failed += check("leftover skips Mail", leftoverSkipsMail())
         failed += check("leftover savedState suffix", leftoverSavedState())
         failed += check("leftover log suffix", leftoverLog())
         failed += check("leftover groups largest first", leftoverGroupsBySize())
@@ -610,6 +614,25 @@ enum JobCatalogTests {
         }
     }
 
+    static func leftoverSkipsSystemLaunchDaemons() -> Bool {
+        leftoverSkipsAbsolute("/Library/LaunchDaemons")
+    }
+
+    static func leftoverSkipsSystemPrivilegedHelpers() -> Bool {
+        leftoverSkipsAbsolute("/Library/PrivilegedHelperTools")
+    }
+
+    static func leftoverLabHasLaunchDaemons() -> Bool {
+        leftoverLabHas("Library/LaunchDaemons")
+    }
+
+    static func leftoverSkipsAbsolute(_ path: String) -> Bool {
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        return !LeftoverCatalog.searchRoots(home: home).contains {
+            ApplicationCatalog.normalizedPath($0.url) == ApplicationCatalog.normalizedPath(url)
+        }
+    }
+
     static func leftoverWhy() -> Bool {
         let support = library("Application Support")
         let node = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
@@ -798,6 +821,20 @@ enum JobCatalogTests {
     static func leftoverSkipsProtected() -> Bool {
         let documents = home.appendingPathComponent("Documents", isDirectory: true)
         let node = leaf("com.gone.app", documents.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let hit = LeftoverCatalog.match(
+            node: node,
+            kind: .applicationSupport,
+            installedIDs: [],
+            size: 9_000,
+            launchLabel: { _ in nil },
+            home: home
+        )
+        return hit == nil
+    }
+
+    static func leftoverSkipsMail() -> Bool {
+        let mail = home.appendingPathComponent("Library/Mail", isDirectory: true)
+        let node = leaf("com.gone.app", mail.appendingPathComponent("com.gone.app"), 9_000, .folder)
         let hit = LeftoverCatalog.match(
             node: node,
             kind: .applicationSupport,

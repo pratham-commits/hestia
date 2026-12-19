@@ -43,6 +43,7 @@ enum LayoutSelfTest {
         failed += check("header click collapses nest", headerClickCollapses())
         failed += check("header double click enters without collapse", headerDoubleClickEntersWithoutCollapse())
         failed += check("enter then back via AppState", enterAndBack())
+        failed += check("breadcrumb copies a POSIX path", breadcrumbCopiesPOSIXPath())
         failed += check("list expand does not enter", listExpandStays())
         failed += check("list children are size descending", listIsSizeDescending())
         failed += check("eight tiny siblings stay labeled", manyTinySiblings())
@@ -405,6 +406,12 @@ enum LayoutSelfTest {
         let wentIn = state.currentURL == users.url && state.nested.isEmpty
         state.goBack()
         return stillThere && wentIn && (state.currentURL == start)
+    }
+
+    private static func breadcrumbCopiesPOSIXPath() -> Bool {
+        let support = URL(fileURLWithPath: "/Users/lab/Library/Application Support", isDirectory: true)
+        return HestiaURLs.finderPastePath(for: support) == "/Users/lab/Library/Application Support"
+            && HestiaURLs.finderPastePath(for: HestiaURLs.volumes) == nil
     }
 
     @MainActor

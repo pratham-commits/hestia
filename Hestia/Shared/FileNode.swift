@@ -259,6 +259,13 @@ enum HestiaURLs {
     /// Root of the volumes list.
     static let volumes = URL(string: "hestia://volumes")!
 
+    /// POSIX path for Finder Go to Folder. Nil for the synthetic volumes root.
+    static func finderPastePath(for url: URL) -> String? {
+        if url == volumes { return nil }
+        if url.scheme == "hestia" { return nil }
+        return url.path
+    }
+
     /// Throwaway folder for live Trash tests. Never Pratham's real files.
     static var trashLab: URL {
         FileManager.default.homeDirectoryForCurrentUser

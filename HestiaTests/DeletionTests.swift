@@ -66,6 +66,22 @@ enum DeletionTests {
             "blocks Keychains",
             blocks(home.appendingPathComponent("Library/Keychains"), because: "Keychains")
         )
+        failed += check(
+            "blocks Mail",
+            blocks(home.appendingPathComponent("Library/Mail").appendingPathComponent("V10"), because: "Mail")
+        )
+        failed += check(
+            "blocks Messages",
+            blocks(home.appendingPathComponent("Library/Messages").appendingPathComponent("chat.db"), because: "Messages")
+        )
+        failed += check(
+            "blocks Safari",
+            blocks(home.appendingPathComponent("Library/Safari").appendingPathComponent("Bookmarks.plist"), because: "Safari")
+        )
+        failed += check(
+            "blocks TCC database",
+            blocks("/Library/Application Support/com.apple.TCC/TCC.db", because: "System")
+        )
         failed += check("blocks /bin", blocks("/bin/ls", because: "System"))
         failed += check("blocks /sbin", blocks("/sbin/launchd", because: "System"))
         failed += check("blocks /Library/Apple", blocks("/Library/Apple/usr", because: "System"))
@@ -100,6 +116,10 @@ enum DeletionTests {
         failed += check("docker build cache size from system df", dockerParsesBuildCacheSize())
         failed += check("zero reclaimable build cache is omitted", dockerListingOmitsZeroCache())
         failed += check("positive reclaimable build cache is listed", dockerListingIncludesPositiveCache())
+        failed += check("symlink into Documents is blocked", symlinkIntoDocumentsBlocked())
+        failed += check("trashing a lab symlink leaves the target", liveTrashSymlinkLeavesTarget())
+        failed += check("brew rejects a path-like name", brewRejectsDotDot())
+        failed += check("docker reclaim rejects a parent path id", dockerReclaimRejectsDotDot())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -688,5 +708,99 @@ enum DeletionTests {
                 "failed to connect to the docker API at unix:///var/run/docker.sock; check if the path is correct and if the daemon is running: dial unix /var/run/docker.sock: connect: no such file or directory"
             )
         ) == "Docker is not running."
+    }
+
+    /// Fake home under /tmp. A symlink from Caches into Documents must not
+    /// look trashable.
+    static func symlinkIntoDocumentsBlocked() -> Bool {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-sec-symlink-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        let fakeHome = root.appendingPathComponent("home", isDirectory: true)
+        let documents = fakeHome.appendingPathComponent("Documents", isDirectory: true)
+        let caches = fakeHome.appendingPathComponent("Caches", isDirectory: true)
+        do {
+            try fm.createDirectory(at: documents, withIntermediateDirectories: true)
+            try fm.createDirectory(at: caches, withIntermediateDirectories: true)
+            let secret = documents.appendingPathComponent("secret.txt")
+            try Data("secret".utf8).write(to: secret)
+            let bait = caches.appendingPathComponent("bait")
+            try fm.createSymbolicLink(at: bait, withDestinationURL: secret)
+            let reason = ProtectedPaths.blockReason(for: bait, home: fakeHome, hestiaBundle: bundle)
+            let blocked = (reason ?? "").localizedCaseInsensitiveContains("Documents")
+            let stillThere = fm.fileExists(atPath: secret.path)
+            try? fm.removeItem(at: root)
+            return blocked && stillThere
+        } catch {
+            try? fm.removeItem(at: root)
+            fputs("symlinkIntoDocumentsBlocked error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    /// `trashItem` on a lab symlink must move the link, not the target file.
+    static func liveTrashSymlinkLeavesTarget() -> Bool {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(
+            "hestia-sec-link-trash-\(UUID().uuidString)",
+            isDirectory: true
+        )
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let target = dir.appendingPathComponent("keep.txt")
+            try Data("keep".utf8).write(to: target)
+            let link = dir.appendingPathComponent("link-to-keep")
+            try fm.createSymbolicLink(at: link, withDestinationURL: target)
+            var trashed: NSURL?
+            _ = try DeletionService.trash(
+                [link],
+                moveToTrash: { url in
+                    try fm.trashItem(at: url, resultingItemURL: &trashed)
+                }
+            )
+            let targetStayed = fm.fileExists(atPath: target.path)
+            let linkGone = !fm.fileExists(atPath: link.path)
+            if let trashedURL = trashed as URL? {
+                try? fm.removeItem(at: trashedURL)
+            }
+            try? fm.removeItem(at: dir)
+            return targetStayed && linkGone
+        } catch {
+            try? fm.removeItem(at: dir)
+            fputs("liveTrashSymlinkLeavesTarget error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    static func brewRejectsDotDot() -> Bool {
+        do {
+            _ = try DeletionService.runExternal(
+                .brewUninstall(name: "../evil", zap: false),
+                executableAt: { _ in URL(fileURLWithPath: "/opt/homebrew/bin/brew") },
+                run: { _, _ in "" }
+            )
+            return false
+        } catch ExternalRefusal.invalidName {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func dockerReclaimRejectsDotDot() -> Bool {
+        do {
+            _ = try DeletionService.runExternal(
+                .dockerReclaim(kind: .volume, identifiers: ["../evil"]),
+                executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+                run: { _, _ in "" }
+            )
+            return false
+        } catch ExternalRefusal.invalidName {
+            return true
+        } catch {
+            return false
+        }
     }
 }

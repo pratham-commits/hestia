@@ -106,6 +106,8 @@ enum LeftoverFolderKind: Sendable {
 /// Collects leftovers from known Library folders using the scan tree.
 enum LeftoverCatalog {
     /// Known leftover parents under the user domain, `/Library`, and the trash lab.
+    /// `/Library/LaunchDaemons` and `/Library/PrivilegedHelperTools` stay out.
+    /// v1 does not offer those system paths for Trash.
     ///
     /// The lab copy exists so live tests can Move to Trash without touching
     /// the real `~/Library`.
@@ -146,14 +148,12 @@ enum LeftoverCatalog {
             folder(labLibrary, "Application Scripts", .applicationScripts),
             folder(userLibrary, "LaunchAgents", .launchAgents),
             folder(systemLibrary, "LaunchAgents", .launchAgents),
-            folder(systemLibrary, "LaunchDaemons", .launchAgents),
             folder(labLibrary, "LaunchAgents", .launchAgents),
             folder(labLibrary, "LaunchDaemons", .launchAgents),
             folder(userLibrary, "HTTPStorages", .httpStorages),
             folder(labLibrary, "HTTPStorages", .httpStorages),
             folder(userLibrary, "WebKit", .webKit),
             folder(labLibrary, "WebKit", .webKit),
-            folder(systemLibrary, "PrivilegedHelperTools", .privilegedHelpers),
             folder(labLibrary, "PrivilegedHelperTools", .privilegedHelpers),
             folder(userLibrary, "Cookies", .cookies),
             folder(labLibrary, "Cookies", .cookies),

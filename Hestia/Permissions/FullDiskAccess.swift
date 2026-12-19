@@ -73,12 +73,18 @@ enum FullDiskAccess {
 
     /// Quits and opens this same `Hestia.app`. A Full Disk Access grant does
     /// not apply to the process that was already running when the switch flipped.
+    ///
+    /// Sleeps off the main thread, then `open` with argv. No shell, so a quote
+    /// in the install path cannot become extra commands.
     static func relaunchApp() {
         let path = Bundle.main.bundlePath
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", "sleep 0.4; /usr/bin/open \"\(path)\""]
-        try? task.run()
+        DispatchQueue.global().async {
+            Thread.sleep(forTimeInterval: 0.4)
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+            task.arguments = [path]
+            try? task.run()
+        }
         NSApp.terminate(nil)
     }
 }
