@@ -42,29 +42,6 @@ body {
   padding: 4.5rem 1.5rem 5rem;
 }
 
-.back {
-  margin: 0 0 1.1rem;
-}
-
-.chevron {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 2rem;
-  min-height: 2.5rem;
-  margin-left: -0.35rem;
-  color: var(--accent);
-  text-decoration: none;
-  font-size: 1.65rem;
-  line-height: 1;
-  font-weight: 400;
-}
-
-.chevron:hover,
-.chevron:focus-visible {
-  filter: brightness(1.08);
-}
-
 .hero {
   margin: 0 0 2rem;
 }
