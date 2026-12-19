@@ -41,4 +41,6 @@ Packer, cache, deletion, job catalogs, lab-only disk checks, disk image contents
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0). See [LICENSE](LICENSE).
+
+You may use, copy, and change Hestia for personal and other noncommercial purposes, and you must keep the copyright notice. These terms do not grant the right to sell Hestia or to use or redistribute it commercially. Pratham Shah holds the copyright and can sell it.
