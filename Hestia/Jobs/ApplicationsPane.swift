@@ -146,6 +146,24 @@ struct ApplicationsPane: View {
         .onChange(of: state.treeRevision) {
             state.ensureAppBundleSizes()
         }
+        .onChange(of: query) {
+            dropHiddenSelection()
+        }
+        .onChange(of: scope) {
+            dropHiddenSelection()
+        }
+    }
+
+    /// Clears inspect when the highlighted app is no longer in the list.
+    private func dropHiddenSelection() {
+        let visible = Set(visibleApps.map(\.url))
+        if let url = state.selectedURL, !visible.contains(url) {
+            state.selectedURL = nil
+        }
+        state.selectedURLs = state.selectedURLs.filter { visible.contains($0) }
+        if state.isSelecting, state.selectedURLs.isEmpty {
+            state.leaveSelecting()
+        }
     }
 
     /// Apps after chip + search filter, still size descending.
@@ -160,6 +178,7 @@ struct ApplicationsPane: View {
                 .textFieldStyle(.plain)
                 .font(Hearth.ui(13))
                 .foregroundStyle(Hearth.text(dark: dark))
+                .accessibilityLabel("Filter apps")
                 .padding(.vertical, 6)
                 .padding(.horizontal, 8)
                 .background(Hearth.sidebarBackground(dark: dark))
@@ -176,6 +195,8 @@ struct ApplicationsPane: View {
                         .padding(.vertical, 4)
                         .foregroundStyle(scope == item ? Hearth.text(dark: dark) : Hearth.muted(dark: dark))
                         .background(scope == item ? Hearth.sidebarBackground(dark: dark) : Color.clear)
+                        .accessibilityLabel(item.title)
+                        .accessibilityAddTraits(scope == item ? .isSelected : [])
                 }
             }
             .overlay(
@@ -193,7 +214,16 @@ struct ApplicationsPane: View {
         } else if state.isListingApplications {
             text = "Reading Applications…"
         } else {
-            text = "No applications found in /Applications, ~/Applications, or /System/Applications."
+            switch scope {
+            case .all:
+                text = "No applications found in /Applications, ~/Applications, or /System/Applications."
+            case .computer:
+                text = "No applications in /Applications."
+            case .home:
+                text = "No applications in ~/Applications."
+            case .system:
+                text = "No applications in /System/Applications."
+            }
         }
         return Text(text)
             .font(Hearth.ui(13))

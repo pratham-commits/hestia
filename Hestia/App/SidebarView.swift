@@ -83,6 +83,8 @@ struct SidebarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(job.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var volumeFoot: String {
