@@ -21,6 +21,7 @@ enum LabIntegrationTests {
         failed += check("developer junk on-disk rows have sizes", developerJunkOnDiskHasSizes())
         failed += check("Documents under the fake home never go to Trash", documentsStay())
         failed += check("unreadable lab folder is listed as skipped", skippedUnreadableLabFolder())
+        failed += check("leftover lab cookies and plugins are hits", leftoverLabNewPaths())
         if failed == 0 {
             fputs("lab integration tests passed\n", stdout)
             exit(0)
@@ -293,6 +294,25 @@ enum LabIntegrationTests {
         }
     }
 
+    static func leftoverLabNewPaths() -> Bool {
+        do {
+            let lab = try seededLab()
+            defer { lab.remove() }
+            let names = Set(leftoverGroups(lab).flatMap(\.hits).map(\.url.lastPathComponent))
+            let why = leftoverGroups(lab).flatMap(\.hits).contains {
+                $0.url.lastPathComponent == "app.hestia.labgone.binarycookies"
+                    && $0.whyLine == "Name equals bundle ID app.hestia.labgone · app not installed"
+            }
+            return names.contains("app.hestia.labgone.binarycookies")
+                && names.contains("app.hestia.labgone.plugin")
+                && names.contains("app.hestia.labgone")
+                && why
+        } catch {
+            fputs("leftoverLabNewPaths error: \(error)\n", stderr)
+            return false
+        }
+    }
+
     static func leftoverGroups(_ lab: LabFixture) -> [LeftoverGroup] {
         LeftoverCatalog.groups(
             childrenOf: lab.childrenOf(),
@@ -340,6 +360,17 @@ enum LabIntegrationTests {
         try lab.write(
             "{}\n",
             to: lab.lab.appendingPathComponent("Library/Application Support/com.fake.json")
+        )
+        try lab.write(
+            "cookie",
+            to: lab.lab.appendingPathComponent("Library/Cookies/app.hestia.labgone.binarycookies")
+        )
+        try lab.write(
+            "plugin",
+            to: lab.lab.appendingPathComponent("Library/Internet Plug-Ins/app.hestia.labgone.plugin")
+        )
+        try lab.directory(
+            lab.lab.appendingPathComponent("Library/Containers/app.hestia.labgone")
         )
         try lab.directory(
             lab.lab.appendingPathComponent("Library/Application Support/.app.hestia.hidden")

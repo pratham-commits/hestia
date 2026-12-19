@@ -77,6 +77,18 @@ enum LeftoverFolderKind: Sendable {
     case httpStorages
     case webKit
     case privilegedHelpers
+    /// `~/Library/Cookies/<bundleID>.binarycookies`.
+    case cookies
+    /// `Internet Plug-Ins/<bundleID>.plugin`.
+    case internetPlugins
+    /// `PreferencePanes/<bundleID>.prefPane`.
+    case preferencePanes
+    /// `Services/<bundleID>.service`.
+    case services
+    /// `ColorPickers/<bundleID>.colorPicker`.
+    case colorPickers
+    /// `Screen Savers/<bundleID>.saver`.
+    case screenSavers
 }
 
 /// Collects leftovers from known Library folders using the scan tree.
@@ -97,7 +109,9 @@ enum LeftoverCatalog {
         }
         return [
             folder(userLibrary, "Containers", .containers),
+            folder(labLibrary, "Containers", .containers),
             folder(userLibrary, "Group Containers", .groupContainers),
+            folder(labLibrary, "Group Containers", .groupContainers),
             folder(userLibrary, "Application Support", .applicationSupport),
             folder(systemLibrary, "Application Support", .applicationSupport),
             folder(labLibrary, "Application Support", .applicationSupport),
@@ -108,19 +122,44 @@ enum LeftoverCatalog {
             folder(systemLibrary, "Preferences", .preferences),
             folder(labLibrary, "Preferences", .preferences),
             folder(userLibrary, "Preferences/ByHost", .preferencesByHost),
+            folder(labLibrary, "Preferences/ByHost", .preferencesByHost),
             folder(userLibrary, "Logs", .logs),
             folder(systemLibrary, "Logs", .logs),
             folder(labLibrary, "Logs", .logs),
             folder(userLibrary, "Saved Application State", .savedState),
+            folder(systemLibrary, "Saved Application State", .savedState),
+            folder(labLibrary, "Saved Application State", .savedState),
             folder(userLibrary, "Application Scripts", .applicationScripts),
             folder(systemLibrary, "Application Scripts", .applicationScripts),
+            folder(labLibrary, "Application Scripts", .applicationScripts),
             folder(userLibrary, "LaunchAgents", .launchAgents),
             folder(systemLibrary, "LaunchAgents", .launchAgents),
             folder(systemLibrary, "LaunchDaemons", .launchAgents),
             folder(labLibrary, "LaunchAgents", .launchAgents),
+            folder(labLibrary, "LaunchDaemons", .launchAgents),
             folder(userLibrary, "HTTPStorages", .httpStorages),
+            folder(labLibrary, "HTTPStorages", .httpStorages),
             folder(userLibrary, "WebKit", .webKit),
+            folder(labLibrary, "WebKit", .webKit),
             folder(systemLibrary, "PrivilegedHelperTools", .privilegedHelpers),
+            folder(labLibrary, "PrivilegedHelperTools", .privilegedHelpers),
+            folder(userLibrary, "Cookies", .cookies),
+            folder(labLibrary, "Cookies", .cookies),
+            folder(userLibrary, "Internet Plug-Ins", .internetPlugins),
+            folder(systemLibrary, "Internet Plug-Ins", .internetPlugins),
+            folder(labLibrary, "Internet Plug-Ins", .internetPlugins),
+            folder(userLibrary, "PreferencePanes", .preferencePanes),
+            folder(systemLibrary, "PreferencePanes", .preferencePanes),
+            folder(labLibrary, "PreferencePanes", .preferencePanes),
+            folder(userLibrary, "Services", .services),
+            folder(systemLibrary, "Services", .services),
+            folder(labLibrary, "Services", .services),
+            folder(userLibrary, "ColorPickers", .colorPickers),
+            folder(systemLibrary, "ColorPickers", .colorPickers),
+            folder(labLibrary, "ColorPickers", .colorPickers),
+            folder(userLibrary, "Screen Savers", .screenSavers),
+            folder(systemLibrary, "Screen Savers", .screenSavers),
+            folder(labLibrary, "Screen Savers", .screenSavers),
         ]
     }
 
@@ -300,6 +339,60 @@ enum LeftoverCatalog {
             return hit(
                 fromFileName: name,
                 suffixes: [],
+                url: node.url,
+                size: size,
+                installedIDs: installedIDs,
+                rule: .bundleIDEqualsName
+            )
+        case .cookies:
+            return hit(
+                fromFileName: name,
+                suffixes: [".binarycookies"],
+                url: node.url,
+                size: size,
+                installedIDs: installedIDs,
+                rule: .bundleIDEqualsName
+            )
+        case .internetPlugins:
+            return hit(
+                fromFileName: name,
+                suffixes: [".plugin", ".webplugin"],
+                url: node.url,
+                size: size,
+                installedIDs: installedIDs,
+                rule: .bundleIDEqualsName
+            )
+        case .preferencePanes:
+            return hit(
+                fromFileName: name,
+                suffixes: [".prefPane"],
+                url: node.url,
+                size: size,
+                installedIDs: installedIDs,
+                rule: .bundleIDEqualsName
+            )
+        case .services:
+            return hit(
+                fromFileName: name,
+                suffixes: [".service"],
+                url: node.url,
+                size: size,
+                installedIDs: installedIDs,
+                rule: .bundleIDEqualsName
+            )
+        case .colorPickers:
+            return hit(
+                fromFileName: name,
+                suffixes: [".colorPicker"],
+                url: node.url,
+                size: size,
+                installedIDs: installedIDs,
+                rule: .bundleIDEqualsName
+            )
+        case .screenSavers:
+            return hit(
+                fromFileName: name,
+                suffixes: [".saver"],
                 url: node.url,
                 size: size,
                 installedIDs: installedIDs,

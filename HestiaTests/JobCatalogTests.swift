@@ -128,6 +128,16 @@ enum JobCatalogTests {
         failed += check("ownership skips a gone app", ownershipSkipsGoneApp())
         failed += check("ownership pigment is stable", ownershipPigmentStable())
         failed += check("ownership inspect line names the app", ownershipOwnedByLine())
+        failed += check("leftover cookies file is a hit", leftoverCookies())
+        failed += check("leftover Internet Plug-In is a hit", leftoverInternetPlugin())
+        failed += check("leftover PreferencePane is a hit", leftoverPreferencePane())
+        failed += check("leftover Service is a hit", leftoverService())
+        failed += check("leftover color picker is a hit", leftoverColorPicker())
+        failed += check("leftover screen saver is a hit", leftoverScreenSaver())
+        failed += check("leftover display-name plugin is not a hit", leftoverSkipsDisplayNamePlugin())
+        failed += check("leftover cookies why-line names the ID", leftoverCookiesWhy())
+        failed += check("lab cookies folder is a search root", leftoverLabCookiesRoot())
+        failed += check("lab Containers folder is a search root", leftoverLabContainersRoot())
         if failed == 0 {
             fputs("job catalog tests passed\n", stdout)
             exit(0)
@@ -350,6 +360,112 @@ enum JobCatalogTests {
         )
         return groups.first?.hits.first?.bundleID == "com.gone.app"
             && groups.first?.hits.first?.rule == .launchAgentLabel
+    }
+
+    static func leftoverCookies() -> Bool {
+        leftoverNamed(
+            "com.gone.app.binarycookies",
+            folder: "Cookies",
+            kind: .cookies,
+            size: 40
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverInternetPlugin() -> Bool {
+        leftoverNamed(
+            "com.gone.app.plugin",
+            folder: "Internet Plug-Ins",
+            kind: .internetPlugins,
+            size: 900
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverPreferencePane() -> Bool {
+        leftoverNamed(
+            "com.gone.app.prefPane",
+            folder: "PreferencePanes",
+            kind: .preferencePanes,
+            size: 1_200
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverService() -> Bool {
+        leftoverNamed(
+            "com.gone.app.service",
+            folder: "Services",
+            kind: .services,
+            size: 80
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverColorPicker() -> Bool {
+        leftoverNamed(
+            "com.gone.app.colorPicker",
+            folder: "ColorPickers",
+            kind: .colorPickers,
+            size: 60
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverScreenSaver() -> Bool {
+        leftoverNamed(
+            "com.gone.app.saver",
+            folder: "Screen Savers",
+            kind: .screenSavers,
+            size: 400
+        )?.bundleID == "com.gone.app"
+    }
+
+    static func leftoverSkipsDisplayNamePlugin() -> Bool {
+        leftoverNamed(
+            "Flash Player.plugin",
+            folder: "Internet Plug-Ins",
+            kind: .internetPlugins,
+            size: 900
+        ) == nil
+    }
+
+    static func leftoverCookiesWhy() -> Bool {
+        leftoverNamed(
+            "com.gone.app.binarycookies",
+            folder: "Cookies",
+            kind: .cookies,
+            size: 40
+        )?.whyLine == "Name equals bundle ID com.gone.app · app not installed"
+    }
+
+    static func leftoverLabCookiesRoot() -> Bool {
+        leftoverLabHas("Library/Cookies")
+    }
+
+    static func leftoverLabContainersRoot() -> Bool {
+        leftoverLabHas("Library/Containers")
+    }
+
+    static func leftoverLabHas(_ relative: String) -> Bool {
+        let lab = URL(fileURLWithPath: "/tmp/hestia-trash-lab", isDirectory: true)
+        let url = lab.appendingPathComponent(relative, isDirectory: true)
+        return LeftoverCatalog.searchRoots(home: home, lab: lab).contains {
+            ApplicationCatalog.normalizedPath($0.url) == ApplicationCatalog.normalizedPath(url)
+        }
+    }
+
+    static func leftoverNamed(
+        _ name: String,
+        folder: String,
+        kind: LeftoverFolderKind,
+        size: Int64
+    ) -> LeftoverHit? {
+        let parent = library(folder)
+        let node = leaf(name, parent.appendingPathComponent(name), size, .file)
+        return LeftoverCatalog.match(
+            node: node,
+            kind: kind,
+            installedIDs: [],
+            size: size,
+            launchLabel: { _ in nil },
+            home: home
+        )
     }
 
     static func leftoverLabRoot() -> Bool {
