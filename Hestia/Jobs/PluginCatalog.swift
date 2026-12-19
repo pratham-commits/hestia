@@ -125,14 +125,14 @@ enum PluginCatalog {
         }
     }
 
-    /// Items matching `query`.
+    /// Items whose title or why-line fuzzy-matches `query`, or whose path contains it.
     static func matching(_ items: [PluginItem], query: String) -> [PluginItem] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let needle = QueryMatch.needle(from: query)
         if needle.isEmpty { return items }
         return items.filter {
-            $0.title.localizedCaseInsensitiveContains(needle)
-                || $0.url.path.localizedCaseInsensitiveContains(needle)
-                || $0.whyLine.localizedCaseInsensitiveContains(needle)
+            QueryMatch.fuzzy($0.title, needle: needle)
+                || QueryMatch.contains($0.url.path, needle: needle)
+                || QueryMatch.fuzzy($0.whyLine, needle: needle)
         }
     }
 

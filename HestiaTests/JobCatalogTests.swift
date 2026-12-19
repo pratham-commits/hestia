@@ -36,6 +36,9 @@ enum JobCatalogTests {
         failed += check("plugin LaunchAgent uses Label", pluginLaunchAgent())
         failed += check("plugin skips Apple IDs", pluginSkipsApple())
         failed += check("leftover matching filters by id and path", leftoverMatching())
+        failed += check("leftover filter matches skipped letters and typos", leftoverMatchingFuzzy())
+        failed += check("leftover filter does not rank-spam", leftoverMatchingSpam())
+        failed += check("leftover discovery stays exact under a fuzzy query", leftoverDiscoveryStaysExact())
         failed += check("leftover empty query returns all", leftoverEmptyQuery())
         failed += check("leftover skips a rollup", leftoverSkipsRollup())
         failed += check("leftover skips a protected path", leftoverSkipsProtected())
@@ -60,6 +63,10 @@ enum JobCatalogTests {
         failed += check("installed vendor helper is not a leftover", leftoverSkipsInstalledCompanion())
         failed += check("gone helper is still a leftover", leftoverAllowsGoneHelper())
         failed += check("leftover matching finds a ByHost why-line", leftoverMatchingWhy())
+        failed += check("filter matches skipped letters", querySkippedLetters())
+        failed += check("filter matches a transposition", queryTypo())
+        failed += check("filter rejects loose subsequences", queryRejectsSpam())
+        failed += check("two-letter filter stays contains-only", queryShortNeedleContainsOnly())
         failed += check("hyphen-edged bundle parts are rejected", leftoverRejectsHyphenEdge())
         failed += check("large files include the 100 MB floor", largeFilesExactFloor())
         failed += check("large files drop just under the floor", largeFilesJustUnderFloor())
@@ -68,6 +75,7 @@ enum JobCatalogTests {
         failed += check("large files skip node_modules", largeFilesSkipJunkFolder())
         failed += check("large files skip a .app bundle", largeFilesSkipAppBundle())
         failed += check("large files matching filters by name", largeFilesMatching())
+        failed += check("large files filter matches skipped letters", largeFilesMatchingFuzzy())
         failed += check("large files cap at 200", largeFilesScaleCap())
         failed += check("large files merge duplicate paths", largeFilesMergeDuplicates())
         failed += check("large files skip a rollup", largeFilesSkipRollup())
@@ -76,6 +84,7 @@ enum JobCatalogTests {
         failed += check("developer junk known pip path", developerJunkKnownPath())
         failed += check("developer junk grouping order", developerJunkGrouped())
         failed += check("developer junk matching", developerJunkMatching())
+        failed += check("developer junk filter matches skipped letters", developerJunkMatchingFuzzy())
         failed += check("developer junk skips protected", developerJunkSkipsProtected())
         failed += check("developer junk skips rollup", developerJunkSkipsRollup())
         failed += check("developer junk title includes parent", developerJunkTitle())
@@ -83,6 +92,7 @@ enum JobCatalogTests {
         failed += check("developer junk lists hidden lab children", developerJunkListsHidden())
         failed += check("brew empty list", brewEmpty())
         failed += check("brew matching is case insensitive", brewMatching())
+        failed += check("brew filter matches skipped letters", brewMatchingFuzzy())
         failed += check("brew grouped formulae then casks", brewGrouped())
         failed += check("brew ranks by size within a kind", brewSizeRank())
         failed += check("brew drops empty and flag tokens", brewDropsBadTokens())
@@ -95,6 +105,7 @@ enum JobCatalogTests {
         failed += check("plugin filename fallback", pluginFilenameFallback())
         failed += check("plugin skips a nameless file", pluginSkipsNameless())
         failed += check("plugin matching", pluginMatching())
+        failed += check("plugin filter matches a typo", pluginMatchingFuzzy())
         failed += check("plugin grouped kinds", pluginGrouped())
         failed += check("plugin marks installed apps", pluginInstalledFlag())
         failed += check("plugin lab LaunchAgents is a search root", pluginLabRoot())
@@ -457,6 +468,43 @@ enum JobCatalogTests {
             && byPath.map(\.bundleID) == ["org.other.app"]
     }
 
+    static func leftoverMatchingFuzzy() -> Bool {
+        let support = library("Application Support")
+        let gone = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let other = leaf("org.other.app", support.appendingPathComponent("org.other.app"), 3_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [gone, other]),
+            installedIDs: [],
+            home: home
+        )
+        return LeftoverCatalog.matching(groups, query: "gnoe").map(\.bundleID) == ["com.gone.app"]
+            && LeftoverCatalog.matching(groups, query: "othr").map(\.bundleID) == ["org.other.app"]
+    }
+
+    static func leftoverMatchingSpam() -> Bool {
+        let support = library("Application Support")
+        let gone = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [gone]),
+            installedIDs: [],
+            home: home
+        )
+        return LeftoverCatalog.matching(groups, query: "chrme").isEmpty
+            && LeftoverCatalog.matching(groups, query: "cae").isEmpty
+    }
+
+    static func leftoverDiscoveryStaysExact() -> Bool {
+        let support = library("Application Support")
+        let chrome = leaf("Chrome", support.appendingPathComponent("Chrome"), 12_000, .folder)
+        let groups = LeftoverCatalog.groups(
+            childrenOf: kids(support, [chrome]),
+            installedIDs: [],
+            home: home
+        )
+        return groups.isEmpty
+            && LeftoverCatalog.matching(groups, query: "chrme").isEmpty
+    }
+
     static func leftoverEmptyQuery() -> Bool {
         let support = library("Application Support")
         let gone = leaf("com.gone.app", support.appendingPathComponent("com.gone.app"), 9_000, .folder)
@@ -732,6 +780,27 @@ enum JobCatalogTests {
         return LeftoverCatalog.matching(groups, query: "ByHost").map(\.bundleID) == ["com.gone.app"]
     }
 
+    static func querySkippedLetters() -> Bool {
+        QueryMatch.fuzzy("Chrome", needle: "chrme")
+            && QueryMatch.fuzzy("Google Chrome.app", needle: "chrme")
+    }
+
+    static func queryTypo() -> Bool {
+        QueryMatch.fuzzy("Chrome", needle: "chorme")
+            && QueryMatch.fuzzy("com.gone.app", needle: "gnoe")
+    }
+
+    static func queryRejectsSpam() -> Bool {
+        !QueryMatch.fuzzy("Chrome", needle: "cae")
+            && !QueryMatch.fuzzy("Safari", needle: "chrme")
+            && !QueryMatch.fuzzy("Applications", needle: "xyz")
+    }
+
+    static func queryShortNeedleContainsOnly() -> Bool {
+        QueryMatch.fuzzy("Chrome", needle: "ch")
+            && !QueryMatch.fuzzy("Chrome", needle: "ce")
+    }
+
     static func leftoverRejectsHyphenEdge() -> Bool {
         !LeftoverCatalog.looksLikeBundleID("-com.foo.bar")
             && !LeftoverCatalog.looksLikeBundleID("com.foo-.bar")
@@ -816,6 +885,19 @@ enum JobCatalogTests {
         )
         return LargeFileCatalog.matching(files, query: "CLIP").map(\.url.lastPathComponent) == ["clip.mov"]
             && LargeFileCatalog.matching(files, query: "  ").count == 2
+    }
+
+    static func largeFilesMatchingFuzzy() -> Bool {
+        let downloads = home.appendingPathComponent("Downloads", isDirectory: true)
+        let clip = leaf("clip.mov", downloads.appendingPathComponent("clip.mov"), 150_000_000, .file)
+        let disk = leaf("disk.dmg", downloads.appendingPathComponent("disk.dmg"), 200_000_000, .file)
+        let files = LargeFileCatalog.files(
+            roots: [downloads],
+            childrenOf: { _ in [clip, disk] },
+            home: home
+        )
+        return LargeFileCatalog.matching(files, query: "clp").map(\.url.lastPathComponent) == ["clip.mov"]
+            && LargeFileCatalog.matching(files, query: "chrme").isEmpty
     }
 
     static func largeFilesScaleCap() -> Bool {
@@ -935,6 +1017,22 @@ enum JobCatalogTests {
             && DeveloperJunkCatalog.matching(hits, query: "hestia-trash-lab").count == 2
     }
 
+    static func developerJunkMatchingFuzzy() -> Bool {
+        let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
+        let modules = leaf("node_modules", lab.appendingPathComponent("node_modules"), 4_000, .folder)
+        let venv = leaf(".venv", lab.appendingPathComponent(".venv"), 1_000, .folder)
+        let hits = DeveloperJunkCatalog.hits(
+            childrenOf: kids(lab, [modules, venv]),
+            sizeOf: { _ in 0 },
+            exists: { _ in false },
+            home: home,
+            lab: lab
+        )
+        return DeveloperJunkCatalog.matching(hits, query: "nde").map(\.title)
+            .contains(where: { $0.contains("node_modules") })
+            && DeveloperJunkCatalog.matching(hits, query: "chrme").isEmpty
+    }
+
     static func developerJunkSkipsProtected() -> Bool {
         let lab = home.appendingPathComponent("prods/hestia-trash-lab", isDirectory: true)
         let documents = home.appendingPathComponent("Documents", isDirectory: true)
@@ -1021,6 +1119,12 @@ enum JobCatalogTests {
         let packages = HomebrewCatalog.packages(formulae: ["node", "wget"], casks: ["ngrok"])
         return HomebrewCatalog.matching(packages, query: "NODE").map(\.name) == ["node"]
             && HomebrewCatalog.matching(packages, query: "  ").count == 3
+    }
+
+    static func brewMatchingFuzzy() -> Bool {
+        let packages = HomebrewCatalog.packages(formulae: ["node", "wget"], casks: ["ngrok"])
+        return HomebrewCatalog.matching(packages, query: "nde").map(\.name) == ["node"]
+            && HomebrewCatalog.matching(packages, query: "chrme").isEmpty
     }
 
     static func brewGrouped() -> Bool {
@@ -1157,6 +1261,30 @@ enum JobCatalogTests {
             home: home
         )
         return PluginCatalog.matching(items, query: "GONE").map(\.identifier) == ["com.gone.app"]
+    }
+
+    static func pluginMatchingFuzzy() -> Bool {
+        let agents = library("LaunchAgents")
+        let gone = leaf(
+            "com.gone.app.plist",
+            agents.appendingPathComponent("com.gone.app.plist"),
+            80,
+            .file
+        )
+        let keep = leaf(
+            "org.keep.app.plist",
+            agents.appendingPathComponent("org.keep.app.plist"),
+            40,
+            .file
+        )
+        let items = PluginCatalog.items(
+            childrenOf: kids(agents, [gone, keep]),
+            installedIDs: [],
+            launchLabel: { _ in nil },
+            home: home
+        )
+        return PluginCatalog.matching(items, query: "gnoe").map(\.identifier) == ["com.gone.app"]
+            && PluginCatalog.matching(items, query: "chrme").isEmpty
     }
 
     static func pluginGrouped() -> Bool {

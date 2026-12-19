@@ -67,11 +67,11 @@ enum HomebrewCatalog {
             .filter { !$0.isEmpty }
     }
 
-    /// Packages matching `query` by token.
+    /// Packages whose token fuzzy-matches `query`.
     static func matching(_ packages: [HomebrewPackage], query: String) -> [HomebrewPackage] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let needle = QueryMatch.needle(from: query)
         if needle.isEmpty { return packages }
-        return packages.filter { $0.name.localizedCaseInsensitiveContains(needle) }
+        return packages.filter { QueryMatch.fuzzy($0.name, needle: needle) }
     }
 
     /// Formulae then casks, each size descending.

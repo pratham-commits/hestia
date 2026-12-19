@@ -22,6 +22,9 @@ enum ApplicationTests {
         failed += check("search matches version", searchVersion())
         failed += check("search matches path", searchPath())
         failed += check("search with no hits is empty", searchMiss())
+        failed += check("search matches skipped letters", searchSkippedLetters())
+        failed += check("search matches a one-letter typo", searchTypo())
+        failed += check("search does not fuzzy-match unrelated apps", searchFuzzyMiss())
         failed += check("skips a non-app file", skipsNonApp())
         failed += check("does not walk a second nested folder", skipsDeepNest())
         failed += check("duplicate path is listed once", skipsDuplicate())
@@ -103,6 +106,19 @@ enum ApplicationTests {
 
     static func searchMiss() -> Bool {
         ApplicationCatalog.matching(catalog(), query: "zzzz-not-an-app").isEmpty
+    }
+
+    static func searchSkippedLetters() -> Bool {
+        ApplicationCatalog.matching(catalog(), query: "sfri").map(\.name) == ["Safari"]
+    }
+
+    static func searchTypo() -> Bool {
+        ApplicationCatalog.matching(catalog(), query: "Safair").map(\.name) == ["Safari"]
+    }
+
+    static func searchFuzzyMiss() -> Bool {
+        ApplicationCatalog.matching(catalog(), query: "chrme").isEmpty
+            && ApplicationCatalog.matching(catalog(), query: "cae").isEmpty
     }
 
     static func skipsNonApp() -> Bool {
