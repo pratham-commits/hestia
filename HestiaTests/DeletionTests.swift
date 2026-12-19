@@ -98,6 +98,8 @@ enum DeletionTests {
         failed += check("docker size parses writable layer", dockerParsesWritableSize())
         failed += check("docker container row keeps a size", dockerParsesContainerSize())
         failed += check("docker build cache size from system df", dockerParsesBuildCacheSize())
+        failed += check("zero reclaimable build cache is omitted", dockerListingOmitsZeroCache())
+        failed += check("positive reclaimable build cache is listed", dockerListingIncludesPositiveCache())
         if failed == 0 {
             fputs("deletion tests passed\n", stdout)
             exit(0)
@@ -524,7 +526,7 @@ enum DeletionTests {
             }
         )
         let joined = calls.map { $0.joined(separator: " ") }
-        return loaded.items.contains(where: { $0.kind == .buildCache })
+        return loaded.items.isEmpty
             && joined.allSatisfy { !$0.contains("prune") }
             && joined.contains(where: { $0.hasPrefix("ps ") })
     }
@@ -647,6 +649,37 @@ enum DeletionTests {
         DockerPruneCatalog.buildCacheBytes(
             from: "Images\t10.7GB\t8.114GB (75%)\nBuild Cache\t41MB\t12.3MB (30%)\n"
         ) == 12_300_000
+    }
+
+    static func dockerListingOmitsZeroCache() -> Bool {
+        let loaded = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                if arguments.first == "system" {
+                    return "Build Cache\t0B\t0B\n"
+                }
+                return ""
+            }
+        )
+        return loaded.items.isEmpty
+            && !(loaded.items.contains { $0.kind == .buildCache })
+    }
+
+    static func dockerListingIncludesPositiveCache() -> Bool {
+        let loaded = DockerPruneCatalog.items(
+            volumes: false,
+            executableAt: { _ in URL(fileURLWithPath: "/usr/local/bin/docker") },
+            run: { _, arguments in
+                if arguments.first == "system" {
+                    return "Build Cache\t41MB\t12.3MB (30%)\n"
+                }
+                return ""
+            }
+        )
+        return loaded.items.count == 1
+            && loaded.items[0].kind == .buildCache
+            && loaded.items[0].size == 12_300_000
     }
 
     static func dockerListingCurrentCLIText() -> Bool {

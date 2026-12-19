@@ -123,7 +123,7 @@ enum DockerPruneCatalog {
         } catch {
             if lastError == nil { lastError = listFailureCopy(from: error) }
         }
-        if lastError == nil || !found.isEmpty {
+        if cacheSize > 0 {
             found.append(
                 DockerReclaimItem(
                     kind: .buildCache,
