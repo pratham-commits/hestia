@@ -1,0 +1,29 @@
+---
+import "../styles/hearth.css";
+
+type Props = {
+  title?: string;
+  description?: string;
+};
+
+const {
+  title = "Hestia",
+  description = "Hestia maps disk use on Apple Silicon and can Move to Trash.",
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/hearth-light.png" />
+  </head>
+  <body>
+    <slot />
+    <script is:inline src="/counts.js"></script>
+    <script defer src="/_vercel/insights/script.js"></script>
+  </body>
+</html>

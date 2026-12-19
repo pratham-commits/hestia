@@ -1,0 +1,77 @@
+---
+import Site from "../layouts/Site.astro";
+import {
+  downloadLabel,
+  githubDownloadSum,
+  listCatalog,
+  publishedLabel,
+} from "../lib/release";
+
+const catalog = await listCatalog();
+const total = githubDownloadSum(catalog);
+---
+
+<Site
+  title="Hestia versions"
+  description="Every Hestia release, with the disk image and what changed."
+>
+  <main class="page">
+    <p class="kicker"><a href="/">Hestia</a></p>
+    <h1>Versions</h1>
+    <p class="lede" data-total-downloads>{downloadLabel(total)}</p>
+    <p class="intro">
+      GitHub disk-image downloads. Clicks here also go to Vercel Analytics.
+    </p>
+
+    <div class="catalog">
+      {
+        catalog.map((row) => (
+          <article class="release">
+            <header class="release-head">
+              <h2>{row.name}</h2>
+              {row.published ? (
+                <p class="when">{publishedLabel(row.published)}</p>
+              ) : null}
+            </header>
+            <p class="tally" data-version-downloads={row.version}>
+              {downloadLabel(row.dmg?.downloads ?? 0)}
+            </p>
+            {row.changelog.length > 0 ? (
+              <div class="log">
+                {row.changelog.map((p) => (
+                  <p>{p}</p>
+                ))}
+              </div>
+            ) : (
+              <p class="log muted">No notes on this release.</p>
+            )}
+            {row.dmg ? (
+              <p>
+                <a
+                  class="download download-file"
+                  href={row.dmg.url}
+                  data-file={row.dmg.file}
+                  data-version={row.version}
+                >
+                  {row.dmg.file}
+                </a>
+              </p>
+            ) : (
+              <p class="nodmg">No disk image.</p>
+            )}
+            <p class="notes">
+              <a href={row.htmlUrl}>GitHub</a>
+            </p>
+          </article>
+        ))
+      }
+    </div>
+
+    <p class="foot">
+      <a href="/">Home</a>
+      ·
+      <a href="https://github.com/pratham-commits/hestia">Source</a>
+      · PolyForm Noncommercial 1.0.0.
+    </p>
+  </main>
+</Site>
