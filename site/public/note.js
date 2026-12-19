@@ -10,7 +10,6 @@
   const idle = "Send";
   const issueUrl =
     /^https:\/\/github\.com\/pratham-commits\/hestia\/issues\/\d+$/;
-  let opened = "";
   let toastHide = 0;
 
   const setControl = (text, { busy = false } = {}) => {
@@ -37,31 +36,6 @@
     }, 2200);
   };
 
-  const dropTab = (tab) => {
-    if (tab && !tab.closed) tab.close();
-  };
-
-  const keepHere = () => {
-    window.focus();
-    if (typeof send.focus === "function") send.focus();
-  };
-
-  const openQuiet = (tab, url) => {
-    showReport(url);
-    if (url === opened) {
-      dropTab(tab);
-      return;
-    }
-    opened = url;
-    if (tab && !tab.closed) {
-      tab.opener = null;
-      tab.location.replace(url);
-    } else {
-      window.open(url, "_blank");
-    }
-    keepHere();
-  };
-
   note.addEventListener("input", () => {
     if (!send.disabled && send.textContent !== idle) setControl(idle);
   });
@@ -74,15 +48,6 @@
       note.reportValidity();
       return;
     }
-    const tab = report ? window.open("about:blank", "_blank") : null;
-    if (tab) {
-      try {
-        tab.blur();
-      } catch {
-        /* ignore */
-      }
-    }
-    keepHere();
     setControl("Sending…", { busy: true });
     try {
       const res = await fetch(endpoint, {
@@ -100,10 +65,8 @@
       showToast();
       const url =
         typeof body.url === "string" && issueUrl.test(body.url) ? body.url : "";
-      if (url) openQuiet(tab, url);
-      else dropTab(tab);
+      if (url) showReport(url);
     } catch {
-      dropTab(tab);
       setControl("Could not send.");
     }
   });
