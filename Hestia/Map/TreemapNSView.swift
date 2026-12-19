@@ -26,7 +26,10 @@ final class TreemapNSView: NSView {
     var parentURL: URL = HestiaURLs.volumes
     var childrenOf: (URL) -> [FileNode] = { _ in [] }
     var selectedURL: URL?
+    var selectedURLs: Set<URL> = []
+    var isSelecting = false
     var onSelect: ((FileNode) -> Void)?
+    var onToggleSelect: ((FileNode) -> Void)?
     var onNest: ((FileNode) -> Void)?
     var onEnter: ((FileNode) -> Void)?
     var onCollapse: ((URL) -> Void)?
@@ -96,11 +99,15 @@ final class TreemapNSView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        handleClick(at: point, clickCount: event.clickCount)
+        handleClick(
+            at: point,
+            clickCount: event.clickCount,
+            commandKey: event.modifierFlags.contains(.command)
+        )
     }
 
     /// View-local point. Tests call this so they do not have to build an NSEvent.
-    func handleClick(at point: CGPoint, clickCount: Int) {
+    func handleClick(at point: CGPoint, clickCount: Int, commandKey: Bool = false) {
         guard let hit = hitDetail(at: point, in: tiles) else { return }
 
         if hit.inMinus {
@@ -117,6 +124,13 @@ final class TreemapNSView: NSView {
             } else if hit.tile.node.isDirectory {
                 onNest?(hit.tile.node)
             }
+            return
+        }
+
+        if commandKey || isSelecting {
+            clickWork?.cancel()
+            clickWork = nil
+            onToggleSelect?(hit.tile.node)
             return
         }
 
@@ -188,7 +202,9 @@ final class TreemapNSView: NSView {
         fill.setFill()
         path.fill()
 
-        let selected = selectedURL == tile.node.url || hoverURL == tile.node.url
+        let selected = selectedURLs.contains(tile.node.url)
+            || selectedURL == tile.node.url
+            || hoverURL == tile.node.url
         if selected {
             NSColor.hearthHex(dark ? 0xE07A48 : 0xC45C32).setStroke()
             path.lineWidth = 1

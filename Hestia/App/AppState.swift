@@ -81,6 +81,10 @@ final class AppState {
     var listOpen: Set<URL> = []
     /// Tile or row shown in the inspect bar.
     var selectedURL: URL?
+    /// True while clicks toggle selection instead of nest/expand.
+    var isSelecting = false
+    /// Paths highlighted for a multi-item Trash.
+    var selectedURLs: Set<URL> = []
     /// Paths waiting on the Trash preview sheet. Nil when the sheet is closed.
     var trashPreview: [TrashItem] = []
     /// True while the deletion service is moving files.
@@ -259,6 +263,8 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
+        selectedURLs = []
+        isSelecting = false
         listingFolders = []
         listedFolders = []
         loadedCompleteCache = false
@@ -324,6 +330,8 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
+        selectedURLs = []
+        isSelecting = false
         scanPhase = .complete
         loadedCompleteCache = true
         dismissedFDAGate = true
@@ -345,12 +353,43 @@ final class AppState {
         viewMode = mode
         nested = []
         selectedURL = nil
+        if !isSelecting {
+            selectedURLs = []
+        }
+    }
+
+    /// Turns select mode on or off. Nest and list-expand stay as they are
+    /// until this is on, or the user ⌘-clicks.
+    func toggleSelecting() {
+        isSelecting.toggle()
+        if isSelecting, let url = selectedURL {
+            selectedURLs.insert(url)
+        }
+    }
+
+    /// Adds or removes `node` from the Trash selection. Does not nest.
+    func toggleSelection(of node: FileNode) {
+        if selectedURLs.contains(node.url) {
+            selectedURLs.remove(node.url)
+        } else {
+            selectedURLs.insert(node.url)
+        }
+        selectedURL = node.url
+    }
+
+    /// Nodes currently in the multi-select set, size descending.
+    var selectedNodes: [FileNode] {
+        _ = treeRevision
+        return selectedURLs.compactMap { nodes[$0] }.sorted { $0.size > $1.size }
     }
 
     /// Nests children inside the tile. Does not navigate.
     func nest(_ node: FileNode) {
         remember(node)
         selectedURL = node.url
+        if !isSelecting {
+            selectedURLs = [node.url]
+        }
         guard node.isDirectory else { return }
         nested.insert(node.url)
         revealImmediateChildren(of: node.url, prefetchNextLevel: true)
@@ -375,6 +414,7 @@ final class AppState {
             nested = []
             listOpen = []
             selectedURL = nil
+            selectedURLs = []
             return
         }
         guard let node = nodes[url], node.isDirectory else { return }
@@ -382,6 +422,7 @@ final class AppState {
         nested = []
         listOpen = []
         selectedURL = nil
+        selectedURLs = []
         revealImmediateChildren(of: url, prefetchNextLevel: true)
     }
 
@@ -396,17 +437,20 @@ final class AppState {
 
     /// Opens the preview sheet for one selected node.
     func beginTrash(of node: FileNode) {
-        guard canTrash(node) else { return }
+        beginTrash(of: [node])
+    }
+
+    /// Opens the preview sheet for every trashable node in `nodes`.
+    /// Protected paths stay out of the list — the denylist still blocks them.
+    func beginTrash(of nodes: [FileNode]) {
+        let whereFrom = viewMode == .list ? "Selected in the list" : "Selected on the storage map"
+        let items = nodes.filter { canTrash($0) }.map { node in
+            TrashItem(url: node.url, name: node.name, size: node.size, why: whereFrom)
+        }
+        guard !items.isEmpty else { return }
         trashError = nil
         trashBusy = false
-        trashPreview = [
-            TrashItem(
-                url: node.url,
-                name: node.name,
-                size: node.size,
-                why: "Selected on the storage map"
-            )
-        ]
+        trashPreview = items
     }
 
     /// Closes the preview without moving anything.
@@ -478,6 +522,7 @@ final class AppState {
         if selectedURL == url || (selectedURL.map { isUnder($0, parent: url) } ?? false) {
             selectedURL = nil
         }
+        selectedURLs = selectedURLs.filter { $0 != url && !isUnder($0, parent: url) }
         if wasCurrent, let up = parentURL {
             enter(up)
         }

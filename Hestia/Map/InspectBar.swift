@@ -1,4 +1,4 @@
-// Path, size, and Move to Trash for the selected tile.
+// Path, size, and Move to Trash for the selected tiles or rows.
 // Swift note: this view only *asks* AppState to open the preview. It never
 // calls FileManager.
 
@@ -7,30 +7,30 @@ internal import SwiftUI
 /// Selected tile or row: name, size, path, and Trash when allowed.
 struct InspectBar: View {
     @Environment(AppState.self) private var state
-    var node: FileNode?
     var dark: Bool
 
     var body: some View {
-        if let node, node.url != HestiaURLs.volumes {
+        let nodes = inspectNodes
+        if !nodes.isEmpty {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(node.url.path)
+                    Text(pathLine(nodes))
                         .font(Hearth.mono(11.5))
                         .foregroundStyle(Hearth.text(dark: dark))
                         .textSelection(.enabled)
-                    Text(whyLine(node))
+                    Text(whyLine(nodes))
                         .font(Hearth.ui(12))
                         .foregroundStyle(Hearth.muted(dark: dark))
                 }
                 Spacer()
-                if state.canTrash(node) {
-                    Button("Move to Trash") {
-                        state.beginTrash(of: node)
+                if nodes.contains(where: { state.canTrash($0) }) {
+                    Button(trashTitle(nodes)) {
+                        state.beginTrash(of: nodes)
                     }
                     .buttonStyle(.plain)
                     .font(Hearth.ui(12, weight: .semibold))
                     .foregroundStyle(Hearth.ember(dark: dark))
-                } else {
+                } else if let node = nodes.first {
                     Text(blockedCopy(node))
                         .font(Hearth.ui(12))
                         .foregroundStyle(Hearth.muted(dark: dark))
@@ -38,6 +38,33 @@ struct InspectBar: View {
             }
             .padding(.top, 10)
         }
+    }
+
+    /// Multi-select set, or the single inspect target.
+    private var inspectNodes: [FileNode] {
+        let many = state.selectedNodes
+        if !many.isEmpty { return many }
+        if let url = state.selectedURL, let node = state.node(at: url) {
+            return [node]
+        }
+        return []
+    }
+
+    private func pathLine(_ nodes: [FileNode]) -> String {
+        if nodes.count == 1 { return nodes[0].url.path }
+        return "\(nodes.count) items selected"
+    }
+
+    private func whyLine(_ nodes: [FileNode]) -> String {
+        if nodes.count == 1 { return whyLine(nodes[0]) }
+        let total = nodes.reduce(Int64(0)) { $0 + $1.size }
+        return "\(ByteSize.format(total)) on disk"
+    }
+
+    private func trashTitle(_ nodes: [FileNode]) -> String {
+        let n = nodes.filter { state.canTrash($0) }.count
+        if n <= 1 { return "Move to Trash" }
+        return "Move \(n) to Trash"
     }
 
     private func whyLine(_ node: FileNode) -> String {

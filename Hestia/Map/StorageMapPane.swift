@@ -37,6 +37,14 @@ struct StorageMapPane: View {
                     .font(Hearth.ui(12))
                     .foregroundStyle(Hearth.ember(dark: dark))
                     .padding(.trailing, 10)
+                Button(state.isSelecting ? "Done" : "Select") {
+                    state.toggleSelecting()
+                }
+                .buttonStyle(.plain)
+                .font(Hearth.ui(12))
+                .foregroundStyle(Hearth.ember(dark: dark))
+                .padding(.trailing, 10)
+                .accessibilityLabel(state.isSelecting ? "Exit select mode" : "Select items")
                 viewToggle(dark: dark)
             }
             .padding(.bottom, 10)
@@ -64,9 +72,12 @@ struct StorageMapPane: View {
                             nodes: state.displayChildren(of: state.currentURL),
                             nested: state.nested,
                             selected: state.selectedURL,
+                            selectedURLs: state.selectedURLs,
+                            isSelecting: state.isSelecting,
                             parentURL: state.currentURL,
                             childrenOf: { state.displayChildren(of: $0) },
                             onSelect: { state.selectedURL = $0.url },
+                            onToggleSelect: { state.toggleSelection(of: $0) },
                             onNest: { state.nest($0) },
                             onEnter: { state.enter($0) },
                             onCollapse: { state.collapse($0) }
@@ -75,18 +86,12 @@ struct StorageMapPane: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .clipped()
-                    InspectBar(
-                        node: state.selectedURL.flatMap { state.node(at: $0) },
-                        dark: dark
-                    )
+                    InspectBar(dark: dark)
                     MapLegendView(dark: dark)
                 } else {
                     StorageListView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    InspectBar(
-                        node: state.selectedURL.flatMap { state.node(at: $0) },
-                        dark: dark
-                    )
+                    InspectBar(dark: dark)
                 }
             }
         }

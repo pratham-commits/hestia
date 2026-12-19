@@ -31,6 +31,8 @@ enum LayoutSelfTest {
         failed += check("nested children stay inside parent tile", nestInside())
         failed += check("outer tiles still fit after nest", nestKeepsViewport())
         failed += check("single click nests, does not enter", clickNests())
+        failed += check("command click selects, does not nest", commandClickSelects())
+        failed += check("select mode click does not nest", selectModeDoesNotNest())
         failed += check("double click header enters", clickEnters())
         failed += check("minus collapses nest", clickMinus())
         failed += check("enter then back via AppState", enterAndBack())
@@ -182,6 +184,35 @@ enum LayoutSelfTest {
         view.handleClick(at: point, clickCount: 1)
         RunLoop.main.run(until: Date().addingTimeInterval(0.35))
         return nestedURL?.path == "/Users" && enteredURL == nil
+    }
+
+    private static func commandClickSelects() -> Bool {
+        let root = fixture()
+        let view = makeView(root: root)
+        var nestedURL: URL?
+        var selected: FileNode?
+        view.onNest = { nestedURL = $0.url }
+        view.onToggleSelect = { selected = $0 }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        let point = CGPoint(x: users.frame.midX, y: users.frame.midY)
+        view.handleClick(at: point, clickCount: 1, commandKey: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        return selected?.name == "Users" && nestedURL == nil
+    }
+
+    private static func selectModeDoesNotNest() -> Bool {
+        let root = fixture()
+        let view = makeView(root: root)
+        view.isSelecting = true
+        var nestedURL: URL?
+        var selected: FileNode?
+        view.onNest = { nestedURL = $0.url }
+        view.onToggleSelect = { selected = $0 }
+        guard let users = view.tiles.first(where: { $0.node.name == "Users" }) else { return false }
+        let point = CGPoint(x: users.frame.midX, y: users.frame.midY)
+        view.handleClick(at: point, clickCount: 1)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+        return selected?.name == "Users" && nestedURL == nil
     }
 
     private static func clickEnters() -> Bool {

@@ -3,6 +3,7 @@
 // Swift note: we flatten the open rows into one array so SwiftUI does not
 // have to recurse into `some View` (that makes the compiler give up).
 
+internal import AppKit
 internal import SwiftUI
 
 /// Finder-style outline of the current folder.
@@ -25,10 +26,18 @@ struct StorageListView: View {
                     ListRow(
                         node: row.node,
                         depth: row.depth,
-                        selected: state.selectedURL == row.node.url,
+                        selected: state.selectedURLs.contains(row.node.url)
+                            || state.selectedURL == row.node.url,
                         expanded: state.listOpen.contains(row.node.url),
                         dark: dark,
-                        onSingle: { state.toggleListExpansion(of: row.node.url) },
+                        onSingle: {
+                            if NSEvent.modifierFlags.contains(.command) || state.isSelecting {
+                                state.toggleSelection(of: row.node)
+                            } else {
+                                state.selectedURL = row.node.url
+                                state.toggleListExpansion(of: row.node.url)
+                            }
+                        },
                         onDouble: { if row.node.isDirectory { state.enter(row.node) } }
                     )
                 }
