@@ -2,14 +2,14 @@
 
 A native macOS app that maps disk use and can Move to Trash with a preview. Apple Silicon, macOS 14 or later. Swift 6, SwiftUI and AppKit. No third-party libraries, no sandbox, no network calls.
 
-**0.0.3.** Unsigned. Gatekeeper will warn until a paid Apple Developer ID signs and notarizes a build.
+**0.0.4.** Unsigned. Gatekeeper will warn until a paid Apple Developer ID signs and notarizes a build.
 
 ## What it does
 
 One window, seven jobs:
 
 - **Storage map** — treemap and list of the disk. Tiles can show which installed app owns a folder.
-- **Applications** — `/Applications`, `~/Applications`, and `/System/Applications`.
+- **Applications** — `/Applications`, `~/Applications`, and `/System/Applications`. Removing an app also previews leftovers matched by exact bundle ID or a known path.
 - **Leftovers** — files of gone apps, matched by exact reverse-DNS bundle ID or a known path (including installer packages and receipts). Not a display-name guess.
 - **Large files** — 100 MB or larger, outside Library and a few other skipped folders.
 - **Developer junk** — named cache folders. Docker prune is a command, not Trash.
