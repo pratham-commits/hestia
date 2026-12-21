@@ -55,6 +55,11 @@ function dmgAsset(assets: GithubAsset[] | undefined): GithubAsset | undefined {
 
 /** Short product notes. Nothing about signing. */
 const notesByVersion: Record<string, string[]> = {
+  "0.0.4": [
+    "Removing an app also previews its strictly matched leftovers.",
+    "Unchecked leftovers stay on disk.",
+    "System apps stay undeletable.",
+  ],
   "0.0.3": [
     "Finds leftover installer files.",
     "The map can show which app a folder belongs to.",

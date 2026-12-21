@@ -1,4 +1,5 @@
 // Leftovers of apps that are gone. Strict bundle ID and known paths only.
+// The same matcher also lists leftovers of an app the user is removing.
 // Swift note: a hit must justify itself in one reason string. Substring
 // guesses and display-name folders are not leftovers.
 
@@ -35,19 +36,33 @@ struct LeftoverHit: Identifiable, Hashable, Sendable {
 
     /// Preview line: which rule fired, the matched ID, and that the app is gone.
     var whyLine: String {
+        whyLine(appStillInstalled: false)
+    }
+
+    /// Preview line when this leftover is offered with an app that is still on disk.
+    var uninstallWhyLine: String {
+        whyLine(appStillInstalled: true)
+    }
+
+    /// Which rule fired, the matched ID, and whether the app is still installed.
+    ///
+    /// - Parameter appStillInstalled: True on the Applications Trash preview.
+    ///   False on the Leftovers job, after the `.app` is already gone.
+    func whyLine(appStillInstalled: Bool) -> String {
+        let tail = appStillInstalled ? "leftover of this app" : "app not installed"
         switch rule {
         case .bundleIDEqualsName:
-            return "Name equals bundle ID \(bundleID) · app not installed"
+            return "Name equals bundle ID \(bundleID) · \(tail)"
         case .byHostFile:
-            return "ByHost file for \(bundleID) · app not installed"
+            return "ByHost file for \(bundleID) · \(tail)"
         case .teamPrefixedContainer:
-            return "Team-prefixed container for \(bundleID) · app not installed"
+            return "Team-prefixed container for \(bundleID) · \(tail)"
         case .launchAgentLabel:
-            return "LaunchAgent Label is \(bundleID) · app not installed"
+            return "LaunchAgent Label is \(bundleID) · \(tail)"
         case .installerPackage:
-            return "Installer package for \(bundleID) · app not installed"
+            return "Installer package for \(bundleID) · \(tail)"
         case .packageReceipt:
-            return "Installer receipt for \(bundleID) · app not installed"
+            return "Installer receipt for \(bundleID) · \(tail)"
         }
     }
 }
@@ -242,6 +257,94 @@ enum LeftoverCatalog {
                 hits: (byID[id] ?? []).sorted { $0.size > $1.size }
             )
         })
+    }
+
+    /// Leftover paths that belong to `bundleID` of an app that is still installed.
+    ///
+    /// Same strict rules as `groups`: exact reverse-DNS bundle ID, or a known
+    /// path for that ID (ByHost, team prefix, LaunchAgent Label, and so on).
+    /// Display-name folders stay unmatched. The Leftovers job still hides
+    /// these rows while the `.app` is on disk.
+    ///
+    /// - Parameters:
+    ///   - bundleID: `CFBundleIdentifier` of the app being removed.
+    ///   - childrenOf: Immediate children of a known leftover folder.
+    ///   - sizeOf: On-disk size for a child URL.
+    ///   - launchLabel: `Label` from a LaunchAgent plist. Tests inject a fake.
+    ///   - home: Current user's home. Tests pass a fake home.
+    ///   - lab: Throwaway leftover roots. Tests pass a temp folder.
+    static func hits(
+        matchingBundleID bundleID: String,
+        childrenOf: (URL) -> [FileNode],
+        sizeOf: (URL) -> Int64 = { _ in 0 },
+        launchLabel: (URL) -> String? = { url in
+            launchAgentLabel(at: url)
+        },
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        lab: URL = HestiaURLs.trashLab
+    ) -> [LeftoverHit] {
+        // Apple IDs and names that are not reverse-DNS never leftover-match,
+        // even while the app is still installed.
+        guard looksLikeBundleID(bundleID), !isAppleBundleID(bundleID) else {
+            return []
+        }
+        var hits: [LeftoverHit] = []
+        var seen: Set<String> = []
+        for root in searchRoots(home: home, lab: lab) {
+            for child in childrenOf(root.url) {
+                // Empty installedIDs: the app is still on disk, but we *want*
+                // its leftovers on the uninstall preview. Filter to this ID.
+                guard let hit = match(
+                    node: child,
+                    kind: root.kind,
+                    installedIDs: [],
+                    size: sizeOf(child.url) > 0 ? sizeOf(child.url) : child.size,
+                    launchLabel: launchLabel,
+                    home: home
+                ) else { continue }
+                guard hit.bundleID == bundleID else { continue }
+                let path = ApplicationCatalog.normalizedPath(hit.url)
+                if seen.contains(path) { continue }
+                seen.insert(path)
+                hits.append(hit)
+            }
+        }
+        return hits.sorted { $0.size > $1.size }
+    }
+
+    /// Immediate children of `url` from disk. Missing or unreadable folders
+    /// are empty. Used when the uninstall preview cannot wait for the map
+    /// to list Library folders.
+    static func childrenOnDisk(of url: URL) -> [FileNode] {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else {
+            return []
+        }
+        let urls: [URL]
+        do {
+            urls = try fm.contentsOfDirectory(
+                at: url,
+                includingPropertiesForKeys: [
+                    .isDirectoryKey, .fileSizeKey, .totalFileAllocatedSizeKey,
+                ],
+                options: []
+            )
+        } catch {
+            return []
+        }
+        return urls.map { child in
+            let values = try? child.resourceValues(forKeys: [
+                .isDirectoryKey, .fileSizeKey, .totalFileAllocatedSizeKey,
+            ])
+            let isDirectory = values?.isDirectory == true
+            let size = Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
+            return FileNode.jobItem(
+                url: child,
+                size: size,
+                kind: isDirectory ? .folder : .file
+            )
+        }
     }
 
     /// Groups whose bundle ID or title fuzzy-matches `query`, or whose path

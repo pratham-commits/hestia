@@ -26,6 +26,9 @@ enum LabIntegrationTests {
         failed += check("listImmediate of a lab tree is cheaper than remeasure", labListImmediateBeatsRemeasure())
         failed += check("leftover lab cookies and plugins are hits", leftoverLabNewPaths())
         failed += check("leftover lab installer pkg is a hit", leftoverLabInstallerPkg())
+        failed += check("uninstall lab hits match the installed app ID", uninstallLabHits())
+        failed += check("uninstall lab skips a display-name folder", uninstallLabSkipsDisplayName())
+        failed += check("uninstall lab trash leaves keep-me and an unchecked leftover", uninstallLabTrashLeavesUnchecked())
         if failed == 0 {
             fputs("lab integration tests passed\n", stdout)
             exit(0)
@@ -360,6 +363,118 @@ enum LabIntegrationTests {
             fputs("leftoverLabInstallerPkg error: \(error)\n", stderr)
             return false
         }
+    }
+
+    static func uninstallLabHits() -> Bool {
+        do {
+            let lab = try seededUninstallLab()
+            defer { lab.remove() }
+            let hits = LeftoverCatalog.hits(
+                matchingBundleID: "app.hestia.labstay",
+                childrenOf: lab.childrenOf(),
+                home: lab.home,
+                lab: lab.lab
+            )
+            let names = Set(hits.map(\.url.lastPathComponent))
+            return names.contains("app.hestia.labstay")
+                && names.contains("app.hestia.labstay.plist")
+                && !names.contains("LabStay")
+                && !names.contains("keep-me.txt")
+                && hits.allSatisfy { lab.isInsideFixture($0.url) }
+                && hits.allSatisfy {
+                    $0.uninstallWhyLine.contains("leftover of this app")
+                }
+        } catch {
+            fputs("uninstallLabHits error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    static func uninstallLabSkipsDisplayName() -> Bool {
+        do {
+            let lab = try seededUninstallLab()
+            defer { lab.remove() }
+            let hits = LeftoverCatalog.hits(
+                matchingBundleID: "app.hestia.labstay",
+                childrenOf: lab.childrenOf(),
+                home: lab.home,
+                lab: lab.lab
+            )
+            return !hits.contains { $0.url.lastPathComponent == "LabStay" }
+        } catch {
+            fputs("uninstallLabSkipsDisplayName error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    /// Trash the app and one leftover. The unchecked leftover and keep-me stay.
+    static func uninstallLabTrashLeavesUnchecked() -> Bool {
+        do {
+            let lab = try seededUninstallLab()
+            defer { lab.remove() }
+            let app = lab.lab.appendingPathComponent("LabStay.app")
+            let hits = LeftoverCatalog.hits(
+                matchingBundleID: "app.hestia.labstay",
+                childrenOf: lab.childrenOf(),
+                home: lab.home,
+                lab: lab.lab
+            )
+            guard let checked = hits.first(where: {
+                $0.url.lastPathComponent == "app.hestia.labstay"
+            }) else { return false }
+            guard let unchecked = hits.first(where: {
+                $0.url.lastPathComponent == "app.hestia.labstay.plist"
+            }) else { return false }
+            let keep = lab.lab.appendingPathComponent("keep-me.txt")
+            let named = lab.lab.appendingPathComponent("Library/Application Support/LabStay")
+            let urls = [app, checked.url]
+            guard urls.allSatisfy({ lab.isInsideFixture($0) }) else { return false }
+            _ = try DeletionService.trash(urls, home: lab.home)
+            return !FileManager.default.fileExists(atPath: app.path)
+                && !FileManager.default.fileExists(atPath: checked.url.path)
+                && FileManager.default.fileExists(atPath: unchecked.url.path)
+                && FileManager.default.fileExists(atPath: keep.path)
+                && FileManager.default.fileExists(atPath: named.path)
+        } catch {
+            fputs("uninstallLabTrashLeavesUnchecked error: \(error)\n", stderr)
+            return false
+        }
+    }
+
+    /// App bundle plus strict leftovers and a display-name decoy. Lab only.
+    static func seededUninstallLab() throws -> LabFixture {
+        let lab = try LabFixture.make()
+        try lab.write("keep", to: lab.lab.appendingPathComponent("keep-me.txt"))
+        let plist = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+          <key>CFBundleIdentifier</key>
+          <string>app.hestia.labstay</string>
+          <key>CFBundleName</key>
+          <string>LabStay</string>
+        </dict>
+        </plist>
+        """
+        try lab.write(
+            plist,
+            to: lab.lab.appendingPathComponent("LabStay.app/Contents/Info.plist")
+        )
+        try lab.write(
+            "notes",
+            to: lab.lab.appendingPathComponent(
+                "Library/Application Support/app.hestia.labstay/notes.txt"
+            )
+        )
+        try lab.write(
+            "plist",
+            to: lab.lab.appendingPathComponent("Library/Preferences/app.hestia.labstay.plist")
+        )
+        try lab.directory(
+            lab.lab.appendingPathComponent("Library/Application Support/LabStay")
+        )
+        return lab
     }
 
     static func leftoverGroups(_ lab: LabFixture) -> [LeftoverGroup] {

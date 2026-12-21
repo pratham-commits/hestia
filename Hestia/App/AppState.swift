@@ -1103,14 +1103,96 @@ final class AppState {
 
     /// Opens the preview sheet for every trashable node in `nodes`.
     /// Protected paths stay out of the list — the denylist still blocks them.
+    ///
+    /// A deletable `.app` also brings leftover files matched to its bundle ID.
+    /// System apps never reach this list. Nothing moves until `confirmTrash`.
     func beginTrash(of nodes: [FileNode]) {
-        let items = nodes.filter { canTrash($0) }.map { node in
+        let trashable = nodes.filter { canTrash($0) }
+        var items = trashable.map { node in
             TrashItem(url: node.url, name: node.name, size: node.size, why: trashWhy(for: node.url))
+        }
+        var seen = Set(items.map { ApplicationCatalog.normalizedPath($0.url) })
+        for hit in leftoverHits(forRemoving: trashable) {
+            let path = ApplicationCatalog.normalizedPath(hit.url)
+            if seen.contains(path) { continue }
+            var isDirectory: ObjCBool = false
+            FileManager.default.fileExists(atPath: hit.url.path, isDirectory: &isDirectory)
+            let kind: NodeKind = isDirectory.boolValue ? .folder : .file
+            let node = jobNode(url: hit.url, size: hit.size, kind: kind)
+            guard canTrash(node) else { continue }
+            seen.insert(path)
+            items.append(
+                TrashItem(
+                    url: hit.url,
+                    name: hit.url.lastPathComponent,
+                    size: hit.size > 0 ? hit.size : node.size,
+                    why: hit.uninstallWhyLine
+                )
+            )
         }
         guard !items.isEmpty else { return }
         trashError = nil
         trashBusy = false
         trashPreview = items
+    }
+
+    /// Bundle ID from the Applications catalog, or from the `.app` Info.plist.
+    private func bundleIdentifier(ofAppAt url: URL) -> String? {
+        let path = ApplicationCatalog.normalizedPath(url)
+        if let app = installedApps.first(where: {
+            ApplicationCatalog.normalizedPath($0.url) == path
+        }) {
+            return app.bundleIdentifier
+        }
+        return AppBundleMetadata.read(at: url).bundleIdentifier
+    }
+
+    /// Leftovers of apps in `nodes` that no remaining installed copy still needs.
+    ///
+    /// Matching is the same strict leftover rules: exact bundle ID or a known
+    /// path. Display names are ignored. Another copy of the same ID keeps
+    /// the leftovers off this preview.
+    private func leftoverHits(forRemoving nodes: [FileNode]) -> [LeftoverHit] {
+        let removingPaths = Set(nodes.map { ApplicationCatalog.normalizedPath($0.url) })
+        var hits: [LeftoverHit] = []
+        var seen: Set<String> = []
+        var claimedIDs: Set<String> = []
+        var listed: [String: [FileNode]] = [:]
+        func childrenForLeftovers(of url: URL) -> [FileNode] {
+            let key = ApplicationCatalog.normalizedPath(url)
+            if let cached = listed[key] { return cached }
+            // Disk first: Library leftover folders may not be in the map yet.
+            let disk = LeftoverCatalog.childrenOnDisk(of: url)
+            let kids = disk.isEmpty ? children(of: url) : disk
+            listed[key] = kids
+            return kids
+        }
+        for node in nodes {
+            guard ApplicationCatalog.isApplicationBundle(node.url) else { continue }
+            guard let bundleID = bundleIdentifier(ofAppAt: node.url), !bundleID.isEmpty else {
+                continue
+            }
+            if claimedIDs.contains(bundleID) { continue }
+            claimedIDs.insert(bundleID)
+            let otherCopyStillInstalled = installedApps.contains { app in
+                app.bundleIdentifier == bundleID
+                    && !removingPaths.contains(ApplicationCatalog.normalizedPath(app.url))
+            }
+            if otherCopyStillInstalled { continue }
+            let found = LeftoverCatalog.hits(
+                matchingBundleID: bundleID,
+                childrenOf: childrenForLeftovers(of:),
+                sizeOf: { sizeOf($0) }
+            )
+            for hit in found {
+                let path = ApplicationCatalog.normalizedPath(hit.url)
+                if seen.contains(path) { continue }
+                if removingPaths.contains(path) { continue }
+                seen.insert(path)
+                hits.append(hit)
+            }
+        }
+        return hits
     }
 
     /// Why this path is on the Trash sheet for the current job.

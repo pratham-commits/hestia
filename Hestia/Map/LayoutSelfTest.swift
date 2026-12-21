@@ -102,6 +102,10 @@ enum LayoutSelfTest {
         failed += check("ownership legend names the app", ownershipLegendRenders())
         failed += check("ownership index is reused across lookups", ownershipIndexIsReused())
         failed += check("opening Storage still has app owners", storageJobKeepsOwners())
+        failed += check("system app stays off the Trash sheet", systemAppStaysUndeletable())
+        failed += check("app Trash preview lists leftovers", appTrashPreviewListsLeftovers())
+        failed += check("app Trash preview cancel leaves files", appTrashPreviewCancelLeavesFiles())
+        failed += check("unchecked leftover stays after confirm", appTrashUncheckedLeftoverStays())
         return failed == 0
     }
 
@@ -1320,5 +1324,202 @@ enum LayoutSelfTest {
         let systemApps = file("Applications", "/System/Applications", 180_000_000, .folder, [safari])
         let system = file("System", "/System", 22_000_000_000, .folder, [systemApps])
         return file("Macintosh HD", "/", 412_000_000_000, .volume, [applications, system])
+    }
+
+    /// Apps under /System/Applications stay undeletable. The Trash sheet stays closed.
+    @MainActor
+    private static func systemAppStaysUndeletable() -> Bool {
+        let systemURL = URL(fileURLWithPath: "/System/Applications/Calculator.app")
+        guard FileManager.default.fileExists(atPath: systemURL.path) else { return false }
+        let calculator = file("Calculator.app", systemURL.path, 8_000_000, .file)
+        let systemApps = file(
+            "Applications",
+            "/System/Applications",
+            8_000_000,
+            .folder,
+            [calculator]
+        )
+        let system = file("System", "/System", 22_000_000_000, .folder, [systemApps])
+        let state = AppState()
+        state.installTestTree(file("Macintosh HD", "/", 22_000_000_000, .volume, [system]))
+        state.openJob(.applications)
+        guard let live = state.node(at: systemURL) else { return false }
+        let allowed = state.canTrash(live)
+        state.beginTrash(of: live)
+        return !allowed && state.trashPreview.isEmpty
+    }
+
+    /// Preview lists the lab app and its strict leftovers. Display names stay out.
+    @MainActor
+    private static func appTrashPreviewListsLeftovers() -> Bool {
+        guard let fixture = makeUninstallLab() else { return false }
+        defer { fixture.remove() }
+        let state = AppState()
+        state.installTestTree(file("disk", "/", fixture.appSize, .volume, [fixture.appNode]))
+        state.openJob(.applications)
+        guard let live = state.node(at: fixture.app) else { return false }
+        state.beginTrash(of: live)
+        let urls = state.trashPreview.map(\.url)
+        let names = Set(state.trashPreview.map(\.name))
+        let leftoverWhy = state.trashPreview.contains {
+            $0.why == "Name equals bundle ID \(fixture.bundleID) · leftover of this app"
+        }
+        let insideLab = urls.allSatisfy { fixture.isInsideLab($0) }
+        state.cancelTrash()
+        return names.contains(fixture.app.lastPathComponent)
+            && names.contains(fixture.bundleID)
+            && names.contains("\(fixture.bundleID).plist")
+            && !names.contains(fixture.named.lastPathComponent)
+            && !names.contains(fixture.keep.lastPathComponent)
+            && leftoverWhy
+            && insideLab
+            && FileManager.default.fileExists(atPath: fixture.app.path)
+    }
+
+    @MainActor
+    private static func appTrashPreviewCancelLeavesFiles() -> Bool {
+        guard let fixture = makeUninstallLab() else { return false }
+        defer { fixture.remove() }
+        let state = AppState()
+        state.installTestTree(file("disk", "/", fixture.appSize, .volume, [fixture.appNode]))
+        guard let live = state.node(at: fixture.app) else { return false }
+        state.beginTrash(of: live)
+        let opened = !state.trashPreview.isEmpty
+        state.cancelTrash()
+        return opened
+            && state.trashPreview.isEmpty
+            && FileManager.default.fileExists(atPath: fixture.app.path)
+            && FileManager.default.fileExists(atPath: fixture.support.path)
+            && FileManager.default.fileExists(atPath: fixture.prefs.path)
+            && FileManager.default.fileExists(atPath: fixture.keep.path)
+    }
+
+    /// Confirm moves only the checked rows. An unchecked leftover stays on disk.
+    @MainActor
+    private static func appTrashUncheckedLeftoverStays() -> Bool {
+        guard let fixture = makeUninstallLab() else { return false }
+        defer { fixture.remove() }
+        let state = AppState()
+        state.installTestTree(file("disk", "/", fixture.appSize, .volume, [fixture.appNode]))
+        guard let live = state.node(at: fixture.app) else { return false }
+        state.beginTrash(of: live)
+        let preview = state.trashPreview
+        guard preview.contains(where: {
+            ApplicationCatalog.normalizedPath($0.url)
+                == ApplicationCatalog.normalizedPath(fixture.app)
+        }) else { return false }
+        guard let supportItem = preview.first(where: {
+            ApplicationCatalog.normalizedPath($0.url)
+                == ApplicationCatalog.normalizedPath(fixture.support)
+        }) else { return false }
+        guard let appItem = preview.first(where: {
+            ApplicationCatalog.normalizedPath($0.url)
+                == ApplicationCatalog.normalizedPath(fixture.app)
+        }) else { return false }
+        guard preview.allSatisfy({ fixture.isInsideLab($0.url) }) else { return false }
+        // Leave the Preferences leftover unchecked.
+        state.confirmTrash(urls: [appItem.url, supportItem.url])
+        let deadline = Date().addingTimeInterval(4)
+        while state.trashBusy, Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        }
+        return !state.trashBusy
+            && state.trashPreview.isEmpty
+            && state.trashError == nil
+            && !FileManager.default.fileExists(atPath: fixture.app.path)
+            && !FileManager.default.fileExists(atPath: fixture.support.path)
+            && FileManager.default.fileExists(atPath: fixture.prefs.path)
+            && FileManager.default.fileExists(atPath: fixture.keep.path)
+            && FileManager.default.fileExists(atPath: fixture.named.path)
+    }
+
+    /// Throwaway app and leftovers under ~/prods/hestia-trash-lab. Never real Library.
+    /// Leftover search roots are `lab/Library/...`, so files sit on those paths.
+    private struct UninstallLab {
+        var app: URL
+        var support: URL
+        var prefs: URL
+        var named: URL
+        var keep: URL
+        var bundleID: String
+        var appSize: Int64
+        var appNode: FileNode
+
+        func isInsideLab(_ url: URL) -> Bool {
+            let path = ApplicationCatalog.normalizedPath(url)
+            let lab = ApplicationCatalog.normalizedPath(HestiaURLs.trashLab)
+            return path == lab || path.hasPrefix(lab + "/")
+        }
+
+        /// Moves leftover lab files to Trash through the one deletion path.
+        func remove() {
+            let urls = [app, support, prefs, named, keep].filter {
+                FileManager.default.fileExists(atPath: $0.path)
+            }
+            guard !urls.isEmpty else { return }
+            _ = try? DeletionService.trash(urls)
+        }
+    }
+
+    private static func makeUninstallLab() -> UninstallLab? {
+        let fm = FileManager.default
+        let token = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8)
+        let id = "app.hestia.uninstall\(token)"
+        let lab = HestiaURLs.trashLab
+        let app = lab.appendingPathComponent("LabStay-\(token).app", isDirectory: true)
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        let support = lab.appendingPathComponent(
+            "Library/Application Support/\(id)",
+            isDirectory: true
+        )
+        let prefs = lab.appendingPathComponent("Library/Preferences/\(id).plist")
+        let named = lab.appendingPathComponent(
+            "Library/Application Support/LabStay-\(token)",
+            isDirectory: true
+        )
+        let keep = lab.appendingPathComponent("keep-uninstall-\(token).txt")
+        do {
+            try fm.createDirectory(at: contents, withIntermediateDirectories: true)
+            try fm.createDirectory(at: support, withIntermediateDirectories: true)
+            try fm.createDirectory(at: named, withIntermediateDirectories: true)
+            try fm.createDirectory(
+                at: prefs.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            let plist = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+              <key>CFBundleIdentifier</key>
+              <string>\(id)</string>
+              <key>CFBundleName</key>
+              <string>LabStay</string>
+            </dict>
+            </plist>
+            """
+            try Data(plist.utf8).write(to: contents.appendingPathComponent("Info.plist"))
+            try Data("notes".utf8).write(to: support.appendingPathComponent("notes.txt"))
+            try Data("plist".utf8).write(to: prefs)
+            try Data("keep".utf8).write(to: keep)
+        } catch {
+            let leftover = [app, support, prefs, named, keep].filter {
+                fm.fileExists(atPath: $0.path)
+            }
+            _ = try? DeletionService.trash(leftover)
+            fputs("makeUninstallLab error: \(error)\n", stderr)
+            return nil
+        }
+        let node = file(app.lastPathComponent, app.path, 4_096, .file)
+        return UninstallLab(
+            app: app,
+            support: support,
+            prefs: prefs,
+            named: named,
+            keep: keep,
+            bundleID: id,
+            appSize: 4_096,
+            appNode: node
+        )
     }
 }
