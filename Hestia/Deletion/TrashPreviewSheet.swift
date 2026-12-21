@@ -20,7 +20,13 @@ struct TrashPreviewSheet: View {
             Text("Finder can Put Back these items. Nothing is deleted in place.")
                 .font(Hearth.ui(12))
                 .foregroundStyle(Hearth.muted(dark: dark))
-                .padding(.bottom, 16)
+                .padding(.bottom, leftoverHint == nil ? 16 : 6)
+            if let leftoverHint {
+                Text(leftoverHint)
+                    .font(Hearth.ui(12))
+                    .foregroundStyle(Hearth.muted(dark: dark))
+                    .padding(.bottom, 16)
+            }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -29,7 +35,7 @@ struct TrashPreviewSheet: View {
                     }
                 }
             }
-            .frame(maxHeight: 280)
+            .frame(maxHeight: 360)
 
             if let message = state.trashError {
                 Text(message)
@@ -64,6 +70,15 @@ struct TrashPreviewSheet: View {
         .onAppear {
             selected = Set(items.map(\.url))
         }
+    }
+
+    /// Extra line when the preview includes leftovers of an app being removed.
+    private var leftoverHint: String? {
+        let hasLeftover = state.trashPreview.contains {
+            $0.why.localizedCaseInsensitiveContains("leftover of this app")
+        }
+        guard hasLeftover else { return nil }
+        return "Uncheck a leftover to leave it on disk. Nothing moves until you confirm."
     }
 
     private var confirmTitle: String {

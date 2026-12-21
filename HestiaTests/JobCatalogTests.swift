@@ -162,6 +162,14 @@ enum JobCatalogTests {
         failed += check("leftover installer receipt why-line names the ID", leftoverInstallerReceiptWhy())
         failed += check("lab Receipts folder is a search root", leftoverLabReceiptsRoot())
         failed += check("lab package receipts folder is a search root", leftoverLabPackageReceiptsRoot())
+        failed += check("uninstall hits include an installed app leftover", uninstallHitsInstalledApp())
+        failed += check("uninstall hits skip a display-name folder", uninstallHitsSkipDisplayName())
+        failed += check("uninstall hits skip another app leftover", uninstallHitsSkipOtherApp())
+        failed += check("uninstall hits skip Apple bundle IDs", uninstallHitsSkipApple())
+        failed += check("uninstall hits include a known ByHost path", uninstallHitsByHost())
+        failed += check("uninstall why-line says leftover of this app", uninstallHitsWhy())
+        failed += check("leftover job still hides installed app leftovers", leftoverJobStillHidesInstalled())
+        failed += check("uninstall hits skip a name that is not a bundle ID", uninstallHitsSkipNonID())
         failed += check("enter does not remeasure before listing", enterDoesNotRemeasureBeforeListing())
         failed += check("prefetch stays small", prefetchLimitIsSmall())
         failed += check("a dirty child does not relist its parent", dirtyChildDoesNotRelistParent())
@@ -581,6 +589,120 @@ enum JobCatalogTests {
 
     static func leftoverLabPackageReceiptsRoot() -> Bool {
         leftoverLabHas("var/db/receipts")
+    }
+
+    /// Uninstall preview must offer leftovers of an app that is still installed.
+    static func uninstallHitsInstalledApp() -> Bool {
+        let support = library("Application Support")
+        let node = leaf(
+            "com.still.app",
+            support.appendingPathComponent("com.still.app"),
+            4_000,
+            .folder
+        )
+        let hits = LeftoverCatalog.hits(
+            matchingBundleID: "com.still.app",
+            childrenOf: kids(support, [node]),
+            home: home
+        )
+        return hits.map(\.bundleID) == ["com.still.app"]
+            && hits.first?.url.lastPathComponent == "com.still.app"
+    }
+
+    static func uninstallHitsSkipDisplayName() -> Bool {
+        let support = library("Application Support")
+        let named = leaf("Sketch", support.appendingPathComponent("Sketch"), 12_000, .folder)
+        let hits = LeftoverCatalog.hits(
+            matchingBundleID: "com.bohemiancoding.sketch3",
+            childrenOf: kids(support, [named]),
+            home: home
+        )
+        return hits.isEmpty
+    }
+
+    static func uninstallHitsSkipOtherApp() -> Bool {
+        let support = library("Application Support")
+        let other = leaf(
+            "com.other.app",
+            support.appendingPathComponent("com.other.app"),
+            3_000,
+            .folder
+        )
+        let hits = LeftoverCatalog.hits(
+            matchingBundleID: "com.still.app",
+            childrenOf: kids(support, [other]),
+            home: home
+        )
+        return hits.isEmpty
+    }
+
+    static func uninstallHitsSkipApple() -> Bool {
+        let support = library("Application Support")
+        let node = leaf(
+            "com.apple.iWork.Pages",
+            support.appendingPathComponent("com.apple.iWork.Pages"),
+            8_000,
+            .folder
+        )
+        let hits = LeftoverCatalog.hits(
+            matchingBundleID: "com.apple.iWork.Pages",
+            childrenOf: kids(support, [node]),
+            home: home
+        )
+        return hits.isEmpty
+    }
+
+    static func uninstallHitsByHost() -> Bool {
+        let byHost = library("Preferences").appendingPathComponent("ByHost", isDirectory: true)
+        let node = leaf(
+            "com.still.app.A1B2C3D4-E5F6-7890-ABCD-EF1234567890.plist",
+            byHost.appendingPathComponent(
+                "com.still.app.A1B2C3D4-E5F6-7890-ABCD-EF1234567890.plist"
+            ),
+            40,
+            .file
+        )
+        let hits = LeftoverCatalog.hits(
+            matchingBundleID: "com.still.app",
+            childrenOf: kids(byHost, [node]),
+            home: home
+        )
+        return hits.first?.rule == .byHostFile && hits.first?.bundleID == "com.still.app"
+    }
+
+    static func uninstallHitsWhy() -> Bool {
+        let support = library("Application Support")
+        let node = leaf(
+            "com.still.app",
+            support.appendingPathComponent("com.still.app"),
+            4_000,
+            .folder
+        )
+        let hits = LeftoverCatalog.hits(
+            matchingBundleID: "com.still.app",
+            childrenOf: kids(support, [node]),
+            home: home
+        )
+        return hits.first?.uninstallWhyLine
+            == "Name equals bundle ID com.still.app · leftover of this app"
+            && hits.first?.whyLine
+            == "Name equals bundle ID com.still.app · app not installed"
+    }
+
+    /// The Leftovers job is only for apps that are already gone.
+    static func leftoverJobStillHidesInstalled() -> Bool {
+        leftoverSkipsInstalled()
+    }
+
+    static func uninstallHitsSkipNonID() -> Bool {
+        let support = library("Application Support")
+        let node = leaf("discord", support.appendingPathComponent("discord"), 1_000, .folder)
+        let hits = LeftoverCatalog.hits(
+            matchingBundleID: "discord",
+            childrenOf: kids(support, [node]),
+            home: home
+        )
+        return hits.isEmpty
     }
 
     static func leftoverLabHas(_ relative: String) -> Bool {
