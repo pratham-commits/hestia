@@ -33,6 +33,31 @@ const total = githubDownloadSum(catalog);
     </p>
   </div>
 
+  <h2>Open Hestia</h2>
+  <div class="open">
+    <p>Drag Hestia to Applications.</p>
+    <p>
+      This build is not signed yet. That is why macOS shows a warning.
+      Double-click and right-click Open both show “Hestia Not Opened”.
+    </p>
+    <ol class="steps">
+      <li>Open System Settings.</li>
+      <li>Go to Privacy &amp; Security.</li>
+      <li>Click Open Anyway.</li>
+      <li>Enter your Mac password.</li>
+    </ol>
+    <p>
+      Or, after Hestia is in Applications, run this in Terminal, then open
+      Hestia:
+    </p>
+    <pre class="cmd"><code>xattr -dr com.apple.quarantine /Applications/Hestia.app</code></pre>
+  </div>
+
+  <p class="offline">
+    Hestia processes on the Mac and does not send disk data out. The app stays
+    offline.
+  </p>
+
   <h2>What it does</h2>
   <div class="jobs">
     <article>

@@ -173,6 +173,46 @@ h2 {
   color: var(--muted);
 }
 
+.open {
+  margin: 0 0 1.35rem;
+}
+
+.open p {
+  margin: 0 0 0.75rem;
+  font-size: 14px;
+}
+
+.steps {
+  margin: 0 0 0.9rem;
+  padding-left: 1.2rem;
+  font-size: 14px;
+}
+
+.steps li {
+  margin: 0.2rem 0;
+}
+
+.cmd {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.offline {
+  margin: 0 0 2.25rem;
+  font-size: 14px;
+  color: var(--muted);
+}
+
 .catalog {
   display: flex;
   flex-direction: column;
